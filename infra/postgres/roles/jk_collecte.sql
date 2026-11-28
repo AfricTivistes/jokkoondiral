@@ -27,3 +27,6 @@ GRANT SELECT, INSERT ON observateurs, appareils, activations TO jk_collecte;
 GRANT UPDATE (lien_activation, generer_lien, actif) ON observateurs TO jk_collecte;
 GRANT UPDATE (dernier_usage) ON appareils TO jk_collecte;
 GRANT UPDATE (utilise_le) ON activations TO jk_collecte;
+-- Coffre des preuves (M2) : ajouter une pièce et retrouver une pièce déjà reçue (renvoi après coupure).
+-- Ni modification ni suppression : la purge est faite par un administrateur (pnpm preuves purger).
+GRANT SELECT (id, instance_id, canal, piece_id, sha256), INSERT ON evidences TO jk_collecte;
