@@ -4,10 +4,16 @@
 // STOCKAGE_COPIES         liste facultative, ex. "kobo"         — copies avec reprise automatique
 // IDENTIFICATION          appareils (défaut) | codes
 // REGISTRE_OBSERVATEURS   nocodb | postgres                     — défaut : celui du dépôt principal
+// STOCKAGE_PREUVES        postgres | disque                     — fiches du coffre des preuves (M2) ;
+//                         défaut : postgres si le dépôt principal est postgres, sinon disque
+// PIECES_DIR              dossier des pièces (photos, vocaux…)
 // DATA_DIR                dossier de travail (file de reprise des copies)
 
 import { join } from 'node:path';
 import { Identite, type ModeIdentification } from '../identite/identite';
+import { DepotPreuvesDisque } from '../preuves/depot-disque';
+import { DepotPreuvesPostgres } from '../preuves/depot-postgres';
+import type { DepotPreuves } from '../preuves/types';
 import { FileCopies } from './file-copies';
 import { DepotKobo } from './kobo';
 import { clientNocoDB, DepotNocoDB, RegistreNocoDB, type ClientNocoDB } from './nocodb';
@@ -22,6 +28,8 @@ export interface Stockage {
   principal: DepotSignalements;
   copies: DepotSignalements[];
   registre: Registre | null;
+  /** Fiches du coffre des preuves (M2). */
+  preuves: DepotPreuves;
   identite: Identite;
   file: FileCopies;
   avertissements: string[];
@@ -59,6 +67,8 @@ export async function configurerStockage(env: NodeJS.ProcessEnv, opts: OptionsSt
   const nomRegistre = mode === 'codes' ? null : (env.REGISTRE_OBSERVATEURS || nomPrincipal);
   if (nomRegistre === 'kobo') throw new Error('Kobo ne peut pas héberger le registre des observateurs : REGISTRE_OBSERVATEURS=nocodb ou postgres (ou IDENTIFICATION=codes)');
   if (nomRegistre && nomRegistre !== 'nocodb' && nomRegistre !== 'postgres') throw new Error(`REGISTRE_OBSERVATEURS inconnu : ${nomRegistre}`);
+  const nomPreuves = env.STOCKAGE_PREUVES || (nomPrincipal === 'postgres' ? 'postgres' : 'disque');
+  if (nomPreuves !== 'postgres' && nomPreuves !== 'disque') throw new Error(`STOCKAGE_PREUVES inconnu : ${nomPreuves} (postgres ou disque)`);
 
   let nocodb: ClientNocoDB | null = null;
   let requeteur: Requeteur | null = opts.requeteur ?? null;
@@ -69,13 +79,14 @@ export async function configurerStockage(env: NodeJS.ProcessEnv, opts: OptionsSt
 
   // Schéma créé ou mis à jour avant tout accès (base gérée : Render, VPS existant…).
   let migrations: string[] = [];
-  if (env.MIGRER_AU_DEMARRAGE === '1' && (nomPrincipal === 'postgres' || nomRegistre === 'postgres' || copiesDemandees.includes('postgres'))) {
+  if (env.MIGRER_AU_DEMARRAGE === '1' && (nomPrincipal === 'postgres' || nomRegistre === 'postgres' || nomPreuves === 'postgres' || copiesDemandees.includes('postgres'))) {
     migrations = await migrer(await obtenirPg());
   }
 
   const principal = await fabriquer(nomPrincipal);
   const copies = await Promise.all(copiesDemandees.map((c) => fabriquer(c as NomDepot)));
   const registre: Registre | null = nomRegistre === 'nocodb' ? new RegistreNocoDB(obtenirNocodb()) : nomRegistre === 'postgres' ? new RegistrePostgres(await obtenirPg()) : null;
+  const preuves: DepotPreuves = nomPreuves === 'postgres' ? new DepotPreuvesPostgres(await obtenirPg()) : new DepotPreuvesDisque(env.PIECES_DIR || 'pieces');
 
   if (mode === 'codes') avertissements.push('IDENTIFICATION=codes : codes partagés, sans révocation par téléphone. À réserver au développement ou à une très petite équipe.');
   if (tlsDesactiveAutorise(env)) avertissements.push('AUTORISER_SANS_TLS=1 : connexions non chiffrées autorisées vers des bases distantes. Jamais en production.');
@@ -88,6 +99,7 @@ export async function configurerStockage(env: NodeJS.ProcessEnv, opts: OptionsSt
     principal,
     copies,
     registre,
+    preuves,
     identite,
     file,
     avertissements,
@@ -95,6 +107,7 @@ export async function configurerStockage(env: NodeJS.ProcessEnv, opts: OptionsSt
     async sante() {
       const etats = await Promise.all([principal, ...copies].map(async (d, i) => ({ ...(await d.verifier()), role: i === 0 ? 'principal' : 'copie' })));
       if (registre) etats.push(await registre.verifier());
+      etats.push(await preuves.verifier());
       etats.push({ nom: 'file-copies', role: 'reprise', ok: true, detail: `${await file.taille()} en attente` });
       return etats;
     },
