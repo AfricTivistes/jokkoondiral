@@ -33,7 +33,7 @@ export async function routeurCollecte(env: NodeJS.ProcessEnv = process.env): Pro
     if (!etat.ok) console.warn(`⚠️  ${etat.nom} (${etat.role}) injoignable au démarrage : ${etat.detail}`);
   }
 
-  const deps = (): Dependances => ({ proto, principal: stockage.principal, copies: stockage.copies, file: stockage.file, env });
+  const deps = (): Dependances => ({ proto, principal: stockage.principal, copies: stockage.copies, file: stockage.file, preuves: stockage.preuves, env });
   const secretWebhook = lireSecret(env, 'JK_WEBHOOK_SECRET');
   const routeur = Router();
   const repondre = (res: Response, r: { status: number; corps: Record<string, unknown> }) => res.status(r.status).set('Cache-Control', 'no-store').json(r.corps);
