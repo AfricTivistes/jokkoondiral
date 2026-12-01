@@ -26,6 +26,9 @@ const ACTIONS: Record<string, string> = {
   'observateur.desactiver': 'Observateur désactivé',
   'observateur.reactiver': 'Observateur réactivé',
   'appareil.revoquer': 'Téléphone révoqué',
+  'signalement.verified': 'Signalement vérifié',
+  'signalement.rejected': 'Signalement rejeté',
+  'signalement.pending': 'Signalement remis à vérifier',
 };
 
 export function Accueil() {
@@ -88,7 +91,8 @@ export function Accueil() {
           <ul className="liste-simple">
             {lignes?.map((l, i) => (
               <li key={i}>
-                <b>{ACTIONS[l.action] ?? l.action}</b> {l.cible && <code>{l.cible}</code>}
+                <b>{ACTIONS[l.action] ?? l.action}</b>{' '}
+                {l.cible && (l.action.startsWith('signalement.') ? <Link to={`/signalements/${l.cible}`}><code>#{l.cible}</code></Link> : <code>{l.cible}</code>)}
                 <span className="aide"> · {l.email ?? 'inconnu'} · {fDepuis(l.quand)}</span>
               </li>
             ))}

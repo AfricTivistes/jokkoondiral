@@ -34,10 +34,13 @@ Le relais de développement envoie `/webhooks/*` vers `http://localhost:3000` (a
 
 Autres commandes : `pnpm comptes lister`, `pnpm comptes mot-de-passe <email>`, `pnpm comptes desactiver <email>` (ferment les sessions ouvertes).
 
+En production (image Docker du serveur) : `docker compose exec -it webhooks node comptes.js <commande>`. Guide pour l'équipe, avec captures : [docs/GUIDE_COORDINATION.md](../../docs/GUIDE_COORDINATION.md).
+
 ## 🌍 Mise en ligne
 
 - **VPS (docker compose)** : servi sous `/dashboard/` ([`docker/Dockerfile.dashboard`](../../docker/Dockerfile.dashboard), `JK_BASE=/dashboard/`).
 - **Netlify** : site distinct, *Base directory* = `apps/dashboard`, configuration dans [`netlify.toml`](./netlify.toml). Pas à pas : [TESTER_EN_LIGNE.md](../../docs/TESTER_EN_LIGNE.md#4-bis-gérer-les-observateurs-depuis-le-dashboard).
+- **Site statique Render** : deux règles *Rewrite* (voir [TESTER_EN_LIGNE.md](../../docs/TESTER_EN_LIGNE.md#4-bis-gérer-les-observateurs-depuis-le-dashboard)).
 - **Premier compte sans accès à la base** : `JK_ADMIN_EMAIL` + `JK_ADMIN_MOT_DE_PASSE(_FILE)` côté serveur, puis retirer le mot de passe.
 
 ## 🏗️ Structure

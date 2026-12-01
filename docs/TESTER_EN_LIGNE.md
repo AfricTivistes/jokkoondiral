@@ -87,8 +87,12 @@ Sans l'en-tête, la réponse est `401`. Remettre le lien à l'observateur, sous 
 Le dashboard remplace le `curl` ci-dessus pour la gestion courante : comptes nominatifs, journal des actions, réactivation et révocation d'un seul téléphone ([ADR-0013](./decisions/0013-api-administration-et-comptes.md)).
 
 1. **Premier compte.** La base étant fermée, il est créé au démarrage du serveur : dans Render, ajouter `JK_ADMIN_EMAIL=coordination@exemple.org` et `JK_ADMIN_MOT_DE_PASSE=<12 caractères au moins>`. Au redéploiement, les journaux affichent `👤 Dashboard : premier compte créé`. **Retirer ensuite `JK_ADMIN_MOT_DE_PASSE`** (le compte reste).
-2. **Site Netlify distinct.** Add new site → même dépôt, même branche, **Base directory = `apps/dashboard`** : Netlify lit [`apps/dashboard/netlify.toml`](../apps/dashboard/netlify.toml) (build du dashboard, relais `/webhooks/*` vers le serveur, en-têtes). L'adresse du serveur dans ce fichier doit être la même que pour la PWA.
-3. Ouvrir `<dashboard>/`, se connecter, puis **Observateurs → + Nouvel observateur** : le QR s'affiche une fois (copier, imprimer). La fiche de l'observateur permet ensuite : nouveau lien, désactiver, réactiver (avec une nouvelle fin d'accès si besoin), révoquer un téléphone.
+2. **Héberger le dashboard**, au choix :
+   - **Site statique Render** (testé en décembre 2026) : New → Static Site, même dépôt et branche, *Build Command* `npx -y pnpm@10.26.1 install --frozen-lockfile --filter dashboard... && npx -y pnpm@10.26.1 --filter dashboard build`, *Publish Directory* `apps/dashboard/dist`, variable `NODE_VERSION=22`. Puis **Redirects/Rewrites**, dans cet ordre et en action **Rewrite** (pas *Redirect*, sinon la connexion échoue) : `/webhooks/*` → `<serveur>/*`, puis `/*` → `/index.html`. Sans l'application GitHub de Render sur l'organisation, chaque mise à jour se redéploie à la main (*Manual Deploy*).
+   - **Site Netlify distinct** : Add new site → même dépôt, même branche, **Base directory = `apps/dashboard`** : Netlify lit [`apps/dashboard/netlify.toml`](../apps/dashboard/netlify.toml) (build, relais `/webhooks/*`, en-têtes). L'adresse du serveur dans ce fichier doit être la même que pour la PWA.
+3. Ouvrir `<dashboard>/` (rechargement forcé après un redéploiement), se connecter, puis suivre le [guide de la coordination](./GUIDE_COORDINATION.md) : enrôler un observateur par QR, gérer ses téléphones, vérifier ou rejeter un signalement.
+
+Comptes supplémentaires : sans shell sur le serveur (Render gratuit), seul le premier compte peut être créé (par les variables ci-dessus, quand aucun compte n'existe). Un écran de gestion des comptes est prévu dans S1 (#13).
 
 | Scénario dashboard | Attendu |
 |---|---|
@@ -97,6 +101,7 @@ Le dashboard remplace le `curl` ci-dessus pour la gestion courante : comptes nom
 | Révoquer un téléphone | Ce téléphone est refusé (« accès révoqué »), les autres continuent |
 | Réactiver | Les téléphones non révoqués refonctionnent |
 | Accueil | Compteurs, état du serveur, dernières actions (qui, quoi, quand) |
+| Signalement | Fiche complète ; « Rejeter » refuse sans motif ; chaque décision s'ajoute à l'historique et met à jour le statut dans la liste |
 
 ## 5. Vérifier
 

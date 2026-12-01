@@ -29,15 +29,21 @@ Besoin exprimé par les OSC  →  Outil (code)  →  Dossier du monorepo  →  I
 
 ➡️ **[Catalogue complet des 34 outils](./docs/outils/README.md)** · [Besoins et matrice besoins × outils](./docs/BESOINS.md) · [Feuille de route](./docs/ROADMAP.md) · [Décisions ouvertes](./docs/decisions/README.md)
 
-**État :** 13 outils amorcés, 21 à créer (dont la PWA de collecte C1 et le registre des observateurs R5). Le MVP (17 outils) vise un premier scrutin pilote début 2027.
+**État (décembre 2026) :** 13 outils amorcés, 21 à créer. Déjà **testés en ligne** : la collecte hors ligne (C1), le registre des observateurs avec activation par QR (R5), le dashboard de la coordination avec comptes nominatifs (S1) et la vérification des signalements (M1). Le MVP (17 outils) vise un premier scrutin pilote début 2027.
 
 ---
 
 ## 📱 En images
 
+**Côté observateur** : signaler un incident depuis son téléphone, même sans réseau, sous pseudonyme.
+
 ![Signaler un incident avec Jokkoondiral](./docs/images/collecte/parcours-observateur.png)
 
-Plus de captures et messages clés : [docs/APERCU_COLLECTE.md](./docs/APERCU_COLLECTE.md).
+**Côté coordination** : enrôler les observateurs par QR code, couper un téléphone perdu, vérifier chaque signalement avant publication, avec un historique de qui a décidé quoi.
+
+![Vérifier un signalement dans le dashboard](./docs/images/dashboard/06-signalement-verifie.png)
+
+Plus de captures : [docs/APERCU_COLLECTE.md](./docs/APERCU_COLLECTE.md) (observateurs) · [docs/GUIDE_COORDINATION.md](./docs/GUIDE_COORDINATION.md) (coordination).
 
 ---
 
@@ -46,20 +52,20 @@ Plus de captures et messages clés : [docs/APERCU_COLLECTE.md](./docs/APERCU_COL
 ```mermaid
 flowchart LR
   OBS[Observateurs<br/>WhatsApp · SMS · Telegram · PWA] --> WH[apps/webhooks<br/>R1 R2 R3 · C3]
-  OBS --> COL[apps/collect<br/>C1 — à créer]
-  WH --> ACC{{Accès aux données<br/>NocoDB aujourd'hui<br/>API métier demain — ADR-0002}}
-  COL --> ACC
-  ACC --> DB[(PostgreSQL 16<br/>+ PostGIS)]
-  DASH[apps/dashboard<br/>M1 D2 S1 · modérateurs] <--> ACC
+  OBS --> COL[apps/collect<br/>C1 · PWA hors ligne]
+  COL --> WH
+  WH --> ACC{{API métier dans apps/webhooks<br/>/api/collect · /api/admin<br/>ADR-0011 · ADR-0013}}
+  ACC --> DB[(PostgreSQL 16<br/>défaut · NocoDB/Kobo en option)]
+  DASH[apps/dashboard<br/>R5 M1 S1 · coordination] <--> ACC
   ACC -- incidents vérifiés seulement --> PUB[apps/public<br/>D1 · carte publique]
 ```
 
 | Couche | Technologie | Pourquoi |
 |---|---|---|
 | Site public | **Astro 5** + Leaflet | Pages légères pour la 3G, carte sans Google Maps |
-| Dashboard | **Refine.js + React 19 + Vite** | Back-office CRUD rapide, utilisable sur mobile |
+| Dashboard | **Refine v5 + React 19 + Vite** | Espace de la coordination, sans bibliothèque d'interface, utilisable sur mobile |
 | Réception | **Node.js / Express** | Webhooks WhatsApp, SMS, Telegram |
-| Données | **PostgreSQL 16 + NocoDB** | Base solide ; interface d'administration type tableur |
+| Données | **PostgreSQL 16** (+ NocoDB en option) | Base solide, droits minimaux ; vue tableur facultative |
 | Déploiement | **Docker Compose + Nginx** | Un petit VPS, aucun verrou fournisseur |
 
 Détails : [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) · [docs/TECHNICAL_REFERENCE.md](./docs/TECHNICAL_REFERENCE.md)
@@ -71,7 +77,7 @@ Détails : [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) · [docs/TECHNICAL_REF
 ```text
 apps/
   public/       → Site public Astro ............ D1 (carte), D4, D5, C1 possible
-  dashboard/    → Modération privée Refine .... M1, D2, S1, C4, A1, M5, M6
+  dashboard/    → Espace coordination Refine ... R5, M1, S1 (puis D2, C4, A1, M5, M6)
   webhooks/     → Réception multi-canal Node ... R1, R2, R3, C3, R4, C5, D3 + réception de C1
   collect/      → PWA de collecte hors ligne ... C1
   (api/ voice/ … créées avec leur premier code — voir docs/AJOUTER_UN_OUTIL.md)
@@ -108,7 +114,7 @@ pnpm dev                   # toutes les apps
 | NocoDB (administration des données) | http://localhost:8080 |
 | Site public | http://localhost:4321 |
 | PWA de collecte (`pnpm dev:collect`) | http://localhost:5174 |
-| Dashboard | http://localhost:5173 |
+| Dashboard (compte : `pnpm comptes ajouter <email> --role admin`) | http://localhost:5173 |
 | Webhooks | http://localhost:3000 |
 
 **Essayer en ligne** : un environnement de test (PWA sur Netlify, serveur et base sur Render) se monte en une heure : [docs/TESTER_EN_LIGNE.md](./docs/TESTER_EN_LIGNE.md). Il ne doit jamais recevoir de vraies données d'observateurs.
@@ -145,7 +151,8 @@ Agents IA (Cursor, OpenCode…) → [AGENTS.md](./AGENTS.md).
 | [docs/METHODOLOGY.md](./docs/METHODOLOGY.md) | Fact-checkeurs, juristes | Nomenclature et circuit de vérification (à rédiger) |
 | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) · [TECHNICAL_REFERENCE.md](./docs/TECHNICAL_REFERENCE.md) · [SCHEMA.md](./docs/SCHEMA.md) | Développeurs | Architecture, choix techniques, base de données |
 | [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) | DevOps | Mise en production, bases distantes sécurisées |
-| [docs/nocodb-registre.md](./docs/nocodb-registre.md) | Coordination | Enrôler, activer, désactiver les observateurs |
+| [docs/GUIDE_COORDINATION.md](./docs/GUIDE_COORDINATION.md) | Coordination, formations | Le dashboard en images : comptes, enrôlement par QR, téléphones, vérification |
+| [docs/nocodb-registre.md](./docs/nocodb-registre.md) | Coordination (option NocoDB) | Gérer le registre depuis NocoDB |
 | [docs/TESTER_EN_LIGNE.md](./docs/TESTER_EN_LIGNE.md) | Contributeurs, pilotage | Environnement de test Netlify + Render, scénarios à vérifier |
 | [docs/APERCU_COLLECTE.md](./docs/APERCU_COLLECTE.md) | Communication, partenaires, formations | L'application de signalement en images, messages clés |
 | [docs/PROJECT_OVERVIEW.md](./docs/PROJECT_OVERVIEW.md) | Partenaires, bailleurs | Vision, valeurs, impact |
