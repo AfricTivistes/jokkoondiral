@@ -70,6 +70,12 @@ a.chiffre:hover { border-color: var(--vert-vif); }
 .infos dt { color: var(--texte-doux); }
 .aide { color: var(--texte-doux); font-size: 0.85rem; }
 .etat { color: var(--texte-doux); padding: 1rem 0; }
+.etat-ok { color: var(--vert-nuit); background: var(--vert-pale); padding: 0.6rem 0.8rem; border-radius: 6px; }
+.secret { border: 2px dashed var(--vert-vif); }
+.secret .mdp code { font-size: 1.4rem; letter-spacing: 0.08em; color: var(--vert-nuit); user-select: all; }
+.moi { color: #fff; text-decoration: none; display: flex; flex-direction: column; line-height: 1.2; text-align: right; }
+.moi .role { font-size: 0.75rem; opacity: 0.8; }
+.moi:hover .email { text-decoration: underline; }
 .etat-erreur { color: var(--danger); background: var(--danger-fond); padding: 0.6rem 0.8rem; border-radius: 6px; }
 
 /* ── Boutons, champs, badges ─────────────────────────── */
@@ -130,7 +136,7 @@ tbody tr:hover { background: #fafdfb; }
 @media (max-width: 720px) {
   .barre { gap: 0.6rem; }
   .menu { order: 3; flex-basis: 100%; overflow-x: auto; }
-  .compte span { display: none; }
+  .compte .email { display: none; }
   thead { display: none; }
   table, tbody, tr, td { display: block; }
   tr { border-bottom: 1px solid var(--bordure); padding: 0.5rem 0; }

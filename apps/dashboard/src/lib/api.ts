@@ -19,6 +19,17 @@ const MESSAGES: Record<string, string> = {
   signalement_inconnu: 'Signalement introuvable.',
   motif_obligatoire: 'Indiquez le motif du rejet.',
   statut: 'Décision inconnue.',
+  interdit: 'Votre rôle ne permet pas cette action.',
+  changer_mdp: 'Changez d\'abord votre mot de passe temporaire (Mon compte).',
+  admin_existe: 'Il existe déjà un super admin.',
+  email_existe: 'Un compte existe déjà avec cette adresse.',
+  email: 'Adresse e-mail invalide.',
+  role: 'Rôle invalide.',
+  compte_inconnu: 'Compte introuvable.',
+  compte_admin: 'Action impossible sur le super admin : transférer d\'abord ce rôle.',
+  soi_meme: 'Action impossible sur votre propre compte.',
+  mot_de_passe_court: 'Mot de passe trop court (12 caractères au moins).',
+  mot_de_passe_identique: 'Choisissez un mot de passe différent de l\'actuel.',
 };
 
 export async function appeler<T = Record<string, unknown>>(chemin: string, init: { method?: string; body?: unknown } = {}): Promise<T> {

@@ -1,16 +1,22 @@
-import { useGetIdentity, useLogout } from '@refinedev/core';
-import { Link, NavLink, Outlet } from 'react-router';
-import type { Identite } from '../providers/authProvider';
+import { useLogout } from '@refinedev/core';
+import type { Permission } from '@jokkoondiral/shared';
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router';
+import { useDroits } from '../lib/droits';
 
-const MENU = [
+const MENU: { vers: string; libelle: string; fin?: boolean; permission?: Permission }[] = [
   { vers: '/', libelle: 'Accueil', fin: true },
-  { vers: '/observateurs', libelle: 'Observateurs' },
-  { vers: '/signalements', libelle: 'Signalements' },
+  { vers: '/observateurs', libelle: 'Observateurs', permission: 'observateurs.lire' },
+  { vers: '/signalements', libelle: 'Signalements', permission: 'signalements.lire' },
+  { vers: '/comptes', libelle: 'Comptes', permission: 'comptes.gerer' },
 ];
 
 export function Layout() {
-  const { data: moi } = useGetIdentity<Identite>();
+  const { identite: moi, peut, libelleRole } = useDroits();
   const { mutate: deconnecter } = useLogout();
+  const { pathname } = useLocation();
+
+  // Mot de passe temporaire : seule la page « Mon compte » est accessible.
+  if (moi?.doit_changer_mdp && pathname !== '/mon-compte') return <Navigate to="/mon-compte" replace />;
 
   return (
     <div className="appli">
@@ -20,12 +26,16 @@ export function Layout() {
           <span><b>Jokko</b>ondiral <small>coordination</small></span>
         </Link>
         <nav className="menu" aria-label="Menu principal">
-          {MENU.map((m) => (
+          {!moi?.doit_changer_mdp && MENU.filter((m) => !m.permission || peut(m.permission)).map((m) => (
             <NavLink key={m.vers} to={m.vers} end={m.fin}>{m.libelle}</NavLink>
           ))}
         </nav>
         <div className="compte">
-          {moi && <span title={moi.role}>{moi.email}</span>}
+          {moi && (
+            <Link to="/mon-compte" className="moi" title="Mon compte">
+              <span className="email">{moi.email}</span> <span className="role">{libelleRole}</span>
+            </Link>
+          )}
           <button className="btn btn-discret" onClick={() => deconnecter()}>Déconnexion</button>
         </div>
       </header>

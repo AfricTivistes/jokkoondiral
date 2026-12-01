@@ -1,6 +1,7 @@
 import { useTable } from '@refinedev/core';
 import { Link } from 'react-router';
 import { Etat, Gravite, Pagination, StatutSignalement, Titre } from '../../components/ui';
+import { useDroits } from '../../lib/droits';
 import { CATEGORIES, fDateHeure, GRAVITES, libelle, STATUTS_SIGNALEMENT } from '../../lib/format';
 
 interface Signalement {
@@ -25,6 +26,7 @@ export function ListeSignalements() {
     syncWithLocation: true,
     queryOptions: { refetchInterval: 30_000 },
   });
+  const { peut } = useDroits();
   const valeur = (champ: string) => String((filters.find((x) => 'field' in x && x.field === champ)?.value as string) ?? '');
   const filtrer = (champ: string, v: string) => setFilters([{ field: champ, operator: 'eq', value: v }], 'merge');
 
@@ -71,7 +73,7 @@ export function ListeSignalements() {
                   <td data-titre="Catégorie">{libelle(CATEGORIES, s.categorie)}</td>
                   <td data-titre="Gravité"><Gravite v={s.gravite} libelle={libelle(GRAVITES, s.gravite)} /></td>
                   <td data-titre="Lieu">{s.lieu ?? '—'}{s.bureau_vote && <span className="aide"> · {s.bureau_vote}</span>}</td>
-                  <td data-titre="Observateur">{s.observateur ? <Link to={`/observateurs/${s.observateur}`}><code>{s.observateur}</code></Link> : (s.source ?? '—')}</td>
+                  <td data-titre="Observateur">{s.observateur ? (peut('observateurs.lire') ? <Link to={`/observateurs/${s.observateur}`}><code>{s.observateur}</code></Link> : <code>{s.observateur}</code>) : (s.source ?? '—')}</td>
                   <td data-titre="Statut"><StatutSignalement statut={s.statut} /></td>
                 </tr>
               ))}
