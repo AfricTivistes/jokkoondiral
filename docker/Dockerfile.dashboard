@@ -1,45 +1,37 @@
 # =============================================================
-# Dockerfile – Dashboard Refine.js
-# Build multi-stage pour réduire la taille de l'image finale
+# Dockerfile – Dashboard de la coordination (apps/dashboard : R5, S1, M1)
+# Publié sous /dashboard/ derrière le reverse proxy (docker/nginx) ;
+# l'API est /webhooks/api/admin sur le même domaine (session par cookie).
 # =============================================================
 
-# Étape 1 : Construction
 FROM node:20-alpine AS builder
-
 WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@10.26.1 --activate
 
-# Installer pnpm
-RUN npm install -g pnpm
-
-# Copier les fichiers de configuration
-COPY package.json pnpm-workspace.yaml ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/shared ./packages/shared
+# Libellés des catégories et gravités (source unique : le protocole de collecte)
+COPY packages/protocole ./packages/protocole
 COPY apps/dashboard ./apps/dashboard
 
-# Installer les dépendances
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --filter dashboard...
 
-# L'URL de l'API NocoDB peut être passée au build
-ARG VITE_API_URL
-ENV VITE_API_URL=${VITE_API_URL}
+ARG JK_BASE=/dashboard/
+RUN JK_BASE="$JK_BASE" pnpm --filter dashboard build
 
-# Construire le dashboard
-RUN pnpm --filter dashboard build
-
-# Étape 2 : Serveur de fichiers statiques
 FROM nginx:alpine AS runner
-
 COPY --from=builder /app/apps/dashboard/dist /usr/share/nginx/html
-
-RUN echo 'server { \
-    listen 80; \
-    root /usr/share/nginx/html; \
-    index index.html; \
-    location / { \
-        try_files $uri $uri/ /index.html; \
-    } \
-    gzip on; \
-    gzip_types text/plain text/css application/json application/javascript; \
-}' > /etc/nginx/conf.d/default.conf
-
+RUN printf '%s\n' \
+  'server {' \
+  '  listen 80;' \
+  '  root /usr/share/nginx/html;' \
+  '  index index.html;' \
+  '  add_header X-Content-Type-Options "nosniff" always;' \
+  '  add_header X-Frame-Options "DENY" always;' \
+  '  add_header Referrer-Policy "no-referrer" always;' \
+  '  location / { try_files $uri $uri/ /index.html; }' \
+  '  location = /index.html { add_header Cache-Control "no-cache"; add_header X-Frame-Options "DENY" always; }' \
+  '  gzip on;' \
+  '  gzip_types text/plain text/css application/json application/javascript image/svg+xml;' \
+  '}' > /etc/nginx/conf.d/default.conf
 EXPOSE 80

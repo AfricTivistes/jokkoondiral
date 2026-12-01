@@ -1,6 +1,7 @@
 # ADR-0002 — Couche d'accès aux données
 
-- **Statut :** tranchée pour l'écriture des signalements par [ADR-0011](./0011-acces-aux-donnees-et-identite.md) ; ouverte pour la lecture (dashboard)
+- **Statut :** tranchée pour l'écriture des signalements par [ADR-0011](./0011-acces-aux-donnees-et-identite.md) et pour la lecture par le dashboard par [ADR-0013](./0013-api-administration-et-comptes.md)
+- **Modifiée par :** [ADR-0013](./0013-api-administration-et-comptes.md)
 - **Outils concernés :** S1, S3, M2, M4, M1
 - **Source :** document « Orientation des besoins », section « Décisions à trancher »
 

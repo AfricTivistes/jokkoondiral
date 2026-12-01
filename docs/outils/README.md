@@ -105,7 +105,7 @@ Légende état : 🟡 **Amorcé** = du code, un schéma ou une configuration exi
 | [R2](./reception.md#r2) | Passerelle SMS | MVP | 🟡 Amorcé | `apps/webhooks/src/handlers/sms.ts` |
 | [R3](./reception.md#r3) | Bot Telegram | maintenu | 🟡 Amorcé | `apps/webhooks/src/handlers/telegram.ts` |
 | [R4](./reception.md#r4) | Email entrant | V2 | ⚪ À créer | `apps/webhooks/src/handlers/email.ts` |
-| [R5](./reception.md#r5) | Registre des observateurs | MVP | 🟡 Amorcé | `infra/postgres` (table observers, suggérée dans `docs/SCHEMA.md`), écrans dans `apps/dashboard` |
+| [R5](./reception.md#r5) | Registre des observateurs | MVP | 🟡 Amorcé | `infra/postgres/03-observateurs.sql`, `apps/webhooks/src/identite`, écran Observateurs dans `apps/dashboard` |
 | [M1](./verification.md#m1) | File de modération | MVP | 🟡 Amorcé | `apps/dashboard` |
 | [M2](./verification.md#m2) | Coffre des preuves | MVP | 🟡 Amorcé | module partagé appelé par `apps/webhooks` ; table evidences dans `infra/postgres` |
 | [M3](./verification.md#m3) | Qualification de l'incident | MVP | 🟡 Amorcé | `infra/postgres` (table election_incidents, suggérée dans `docs/SCHEMA.md`), types dans `packages/shared/src/types.ts` |
@@ -121,7 +121,7 @@ Légende état : 🟡 **Amorcé** = du code, un schéma ou une configuration exi
 | [A2](./analyse.md#a2) | Export | V1 | ⚪ À créer | bouton dans `apps/dashboard`, script dans scripts/ |
 | [A3](./analyse.md#a3) | Carte de densité et clusters | V2 | ⚪ À créer | `apps/dashboard` et `apps/public` |
 | [A4](./analyse.md#a4) | Archivage et conservation | V1 | ⚪ À créer | scripts/ et infra/ |
-| [S1](./socles.md#s1) | Identité, rôles et double authentification | MVP | 🟡 Amorcé | `apps/dashboard/src/providers/authProvider.ts`, rôles dans `packages/shared/src/types.ts` (UserRole existe) |
+| [S1](./socles.md#s1) | Identité, rôles et double authentification | MVP | 🟡 Amorcé | comptes `infra/postgres/05-comptes.sql`, `apps/webhooks/src/admin`, connexion dans `apps/dashboard` |
 | [S2](./socles.md#s2) | Multi-organisations | V1 | ⚪ À créer | `infra/postgres`, filtres dans toutes les apps |
 | [S3](./socles.md#s3) | Sécurité et protection des observateurs | MVP, continu | 🟡 Amorcé | infra/, `docker/nginx/`, revue transverse de toutes les apps |
 | [S4](./socles.md#s4) | Langues | MVP (FR/EN), V2 (langues nationales) | ⚪ À créer | `packages/shared/src/i18n/` |

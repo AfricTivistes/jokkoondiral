@@ -59,8 +59,45 @@ export interface Activation {
   utilise_le?: string | null;
 }
 
+/** Ligne de la liste des observateurs (dashboard) : jamais de numéro ni de nom. */
+export interface ResumeObservateur {
+  code: string;
+  bureau_vote: string | null;
+  actif: boolean;
+  expire_le: string | null;
+  cree_le: string | null;
+  /** Un lien d'activation non utilisé attend l'observateur. */
+  lien_en_attente: boolean;
+  telephones_actifs: number;
+  /** Dernière utilisation d'un de ses téléphones (envoi ou photo). */
+  dernier_envoi: string | null;
+}
+
+export type StatutObservateur = 'actif' | 'desactive' | 'expire';
+
+export interface FiltreObservateurs {
+  page: number;
+  parPage: number;
+  recherche?: string;
+  statut?: StatutObservateur;
+  /** Instant de référence pour « expiré » (ISO). */
+  maintenant: string;
+}
+
+/** Gestion depuis le dashboard : disponible avec le registre PostgreSQL seulement. */
+export interface GestionRegistre {
+  listerObservateurs(f: FiltreObservateurs): Promise<{ data: ResumeObservateur[]; total: number }>;
+  appareilsDe(observateurId: string): Promise<Omit<Appareil, 'empreinte'>[]>;
+  /** Réactive un observateur désactivé ; `expire_le` remplace la fin de validité si fourni. */
+  reactiverObservateur(observateurId: string, expire_le?: string | null): Promise<void>;
+  /** Révoque un téléphone ; renvoie l'identifiant de son observateur, ou null s'il était inconnu ou déjà révoqué. */
+  revoquerAppareil(id: string, quand: string): Promise<string | null>;
+}
+
 export interface Registre {
   readonly nom: 'nocodb' | 'postgres';
+  /** Présent si le registre sait être géré depuis le dashboard. */
+  readonly gestion?: GestionRegistre;
   observateurParId(id: string): Promise<Observateur | null>;
   observateurParCode(code: string): Promise<Observateur | null>;
   creerObservateur(o: Observateur): Promise<void>;

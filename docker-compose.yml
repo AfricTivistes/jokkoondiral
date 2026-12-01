@@ -99,8 +99,6 @@ services:
       context: .
       dockerfile: docker/Dockerfile.dashboard
     container_name: jokkoondiral-dashboard
-    environment:
-      VITE_API_URL: https://${DOMAIN}/nocodb/api/v1/db/data/v1/${DB_NAME}
     restart: unless-stopped
     networks:
       - web

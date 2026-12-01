@@ -25,6 +25,8 @@ export interface Stockage {
   identite: Identite;
   file: FileCopies;
   avertissements: string[];
+  /** Connexion PostgreSQL si un dépôt l'utilise (comptes du dashboard, lecture des signalements). */
+  base: Requeteur | null;
   /** Scripts SQL appliqués au démarrage (MIGRER_AU_DEMARRAGE=1). */
   migrations: string[];
   sante(): Promise<EtatDepot[]>;
@@ -91,6 +93,7 @@ export async function configurerStockage(env: NodeJS.ProcessEnv, opts: OptionsSt
     identite,
     file,
     avertissements,
+    base: requeteur,
     migrations,
     async sante() {
       const etats = await Promise.all([principal, ...copies].map(async (d, i) => ({ ...(await d.verifier()), role: i === 0 ? 'principal' : 'copie' })));

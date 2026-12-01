@@ -48,19 +48,19 @@ import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 
 ### Conventions
 - Utiliser **exclusivement** les hooks Refine pour les données (`useTable`, `useOne`, `useUpdate`)
-- Déclarer toute nouvelle ressource dans `refine.config.ts`
+- Déclarer toute nouvelle ressource dans `resources` (`src/App.tsx`) et sa route côté API (`apps/webhooks/src/admin/routes.ts`)
 - Ajouter les providers dans `src/providers/`
 - Grouper les vues par domaine métier dans `src/features/`
 
 ### Ajouter une nouvelle vue de données
 ```tsx
-// 1. Déclarer la ressource dans refine.config.ts
+// 1. Déclarer la ressource dans src/App.tsx (et la route dans apps/webhooks/src/admin/routes.ts)
 { name: 'ma_table', list: '/ma-table', ... }
 
 // 2. Créer la page dans src/features/ma-table/
 // 3. Utiliser useTable pour lister les données
 import { useTable } from '@refinedev/core';
-const { tableQueryResult } = useTable({ resource: 'ma_table' });
+const { tableQuery, result } = useTable({ resource: 'ma_table' }); // Refine v5
 ```
 
 ### Modifier le statut d'un signalement

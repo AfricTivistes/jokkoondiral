@@ -9,7 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { estHoteInterne, lireSecret, tlsDesactiveAutorise } from './securite';
-import type { Activation, Appareil, DepotSignalements, EtatDepot, Observateur, Registre } from './types';
+import type { Activation, Appareil, DepotSignalements, EtatDepot, FiltreObservateurs, GestionRegistre, Observateur, Registre, ResumeObservateur } from './types';
 
 /** Interface minimale commune à pg.Pool et à PGlite (tests) : le même SQL tourne dans les deux. */
 export interface Requeteur {
@@ -92,9 +92,74 @@ const versObservateur = (r: Record<string, unknown>): Observateur => ({
   generer_lien: Boolean(r.generer_lien),
 });
 
-export class RegistrePostgres implements Registre {
+const CONDITION_STATUT = {
+  actif: 'o.actif AND (o.expire_le IS NULL OR o.expire_le > $1)',
+  desactive: 'NOT o.actif',
+  expire: 'o.actif AND o.expire_le <= $1',
+} as const;
+
+export class RegistrePostgres implements Registre, GestionRegistre {
   readonly nom = 'postgres' as const;
+  readonly gestion: GestionRegistre = this;
   constructor(private db: Requeteur) {}
+
+  async listerObservateurs(f: FiltreObservateurs): Promise<{ data: ResumeObservateur[]; total: number }> {
+    const params: unknown[] = [f.maintenant];
+    const conditions: string[] = [];
+    if (f.statut) conditions.push(CONDITION_STATUT[f.statut]);
+    if (f.recherche) {
+      params.push(`%${f.recherche.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+      conditions.push(`(o.code ILIKE $${params.length} OR o.bureau_vote ILIKE $${params.length})`);
+    }
+    params.push(f.parPage, (f.page - 1) * f.parPage);
+    const { rows } = await this.db.query(
+      `SELECT o.code, o.bureau_vote, o.actif, o.expire_le, o.cree_le, o.lien_activation IS NOT NULL AS lien_en_attente,
+              COUNT(a.id) FILTER (WHERE a.revoque_le IS NULL) AS telephones_actifs,
+              MAX(a.dernier_usage) AS dernier_envoi,
+              COUNT(*) OVER () AS total
+         FROM observateurs o LEFT JOIN appareils a ON a.observateur_id = o.id
+        WHERE $1::timestamptz IS NOT NULL ${conditions.map((c) => `AND ${c}`).join(' ')}
+        GROUP BY o.id
+        ORDER BY o.cree_le DESC NULLS LAST, o.code
+        LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params,
+    );
+    let total = rows.length ? Number(rows[0].total) : 0;
+    if (!rows.length && f.page > 1) {
+      // Page au-delà de la fin : le total vient d'une requête de comptage.
+      const c = await this.db.query<{ n: string }>(
+        `SELECT COUNT(*) AS n FROM observateurs o WHERE $1::timestamptz IS NOT NULL ${conditions.map((x) => `AND ${x}`).join(' ')}`,
+        params.slice(0, -2),
+      );
+      total = Number(c.rows[0].n);
+    }
+    return {
+      total,
+      data: rows.map((r) => ({
+        code: String(r.code),
+        bureau_vote: (r.bureau_vote as string) ?? null,
+        actif: Boolean(r.actif),
+        expire_le: iso(r.expire_le),
+        cree_le: iso(r.cree_le),
+        lien_en_attente: Boolean(r.lien_en_attente),
+        telephones_actifs: Number(r.telephones_actifs),
+        dernier_envoi: iso(r.dernier_envoi),
+      })),
+    };
+  }
+  async appareilsDe(observateurId: string) {
+    const { rows } = await this.db.query('SELECT id, observateur_id, cree_le, dernier_usage, revoque_le FROM appareils WHERE observateur_id = $1 ORDER BY cree_le DESC', [observateurId]);
+    return rows.map((r) => ({ id: String(r.id), observateur_id: String(r.observateur_id), cree_le: iso(r.cree_le)!, dernier_usage: iso(r.dernier_usage), revoque_le: iso(r.revoque_le) }));
+  }
+  async reactiverObservateur(id: string, expire_le?: string | null) {
+    if (expire_le === undefined) await this.db.query('UPDATE observateurs SET actif = true WHERE id = $1', [id]);
+    else await this.db.query('UPDATE observateurs SET actif = true, expire_le = $2 WHERE id = $1', [id, expire_le]);
+  }
+  async revoquerAppareil(id: string, quand: string) {
+    const { rows } = await this.db.query<{ observateur_id: string }>('UPDATE appareils SET revoque_le = $2 WHERE id = $1 AND revoque_le IS NULL RETURNING observateur_id', [id, quand]);
+    return rows[0] ? String(rows[0].observateur_id) : null;
+  }
+
   async observateurParId(id: string) {
     const { rows } = await this.db.query('SELECT * FROM observateurs WHERE id = $1', [id]);
     return rows[0] ? versObservateur(rows[0]) : null;

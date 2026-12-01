@@ -1,25 +1,23 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// https://vitejs.dev/config/
+// Le dashboard appelle l'API d'administration sur la même origine (/webhooks/api/admin) :
+// en développement, Vite relaie vers apps/webhooks ; en ligne, Netlify (ou le reverse proxy) fait de même.
+// Ainsi le cookie de session reste httpOnly + SameSite=Strict et aucun jeton n'est dans le navigateur.
+const serveur = process.env.WEBHOOKS_URL || 'http://localhost:3000';
+// Chemin de publication : « / » (site dédié, Netlify) ou « /dashboard/ » (VPS, docker/Dockerfile.dashboard).
+const base = process.env.JK_BASE || '/';
+
 export default defineConfig({
+  base,
   plugins: [react()],
   server: {
     port: 5173,
-    // Permettre les connexions depuis l'extérieur (utile en environnement Docker)
     host: '0.0.0.0',
-  },
-  build: {
-    // Optimisation pour les serveurs avec peu de RAM
-    chunkSizeWarningLimit: 1000,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          // Séparer les librairies volumineuses pour un meilleur caching
-          vendor: ['react', 'react-dom', 'react-router-dom'],
-          refine: ['@refinedev/core', '@refinedev/react-router-v6'],
-        },
-      },
+    proxy: {
+      '/webhooks': { target: serveur, changeOrigin: true, rewrite: (p) => p.replace(/^\/webhooks/, '') },
     },
   },
+  // Pas de découpage manuel : séparer react et react-dom en morceaux distincts casse React 19 au chargement.
+  build: { chunkSizeWarningLimit: 1000 },
 });

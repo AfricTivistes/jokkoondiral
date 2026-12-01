@@ -3,6 +3,7 @@ import { handleTelegramWebhook } from './handlers/telegram';
 import { handleSmsWebhook } from './handlers/sms';
 import { verifyWhatsAppWebhook, handleWhatsAppWebhook } from './handlers/whatsapp';
 import { routeurCollecte } from './handlers/collect';
+import { routeurAdmin } from './admin/routes';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -14,8 +15,15 @@ const PORT = process.env.PORT || 3000;
 // une fois le stockage configuré.
 const collecte = express.Router();
 app.use('/api/collect', collecte);
+// ── Dashboard de la coordination (outils R5, S1, M1) ─────────
+// Même stockage que la collecte ; comptes et sessions en PostgreSQL.
+const admin = express.Router();
+app.use('/api/admin', admin);
 routeurCollecte()
-  .then(({ routeur }) => { collecte.use(routeur); })
+  .then(async ({ routeur, stockage }) => {
+    collecte.use(routeur);
+    admin.use(await routeurAdmin(stockage));
+  })
   .catch((e) => {
     // pg renvoie parfois une AggregateError sans message : on affiche aussi son code (ECONNREFUSED…).
     const err = e as Error & { code?: string; errors?: Error[] };
@@ -57,4 +65,5 @@ app.listen(PORT, () => {
   console.log(`   → SMS        : POST /api/sms`);
   console.log(`   → WhatsApp   : GET/POST /api/whatsapp`);
   console.log(`   → Collecte   : POST /api/collect`);
+  console.log(`   → Dashboard  : /api/admin`);
 });

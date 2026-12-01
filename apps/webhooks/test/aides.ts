@@ -1,6 +1,6 @@
 // Aides de test : faux NocoDB (API v1 en mémoire), faux Kobo, vrai PostgreSQL embarqué (PGlite).
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import type { Requeteur } from '../src/stockage/postgres';
@@ -39,12 +39,13 @@ export function fauxServeurs(options: { koboStatut?: number; nocodbStatut?: numb
   return { f, tables, appels };
 }
 
-const sql = (nom: string) => readFileSync(join(__dirname, '../../../infra/postgres', nom), 'utf8');
+const DOSSIER_SQL = join(__dirname, '../../../infra/postgres');
+const sql = (nom: string) => readFileSync(join(DOSSIER_SQL, nom), 'utf8');
 
 /** PostgreSQL réel (WASM) initialisé avec les scripts du dépôt : le SQL des adaptateurs est vraiment exécuté. */
 export async function basePostgres(): Promise<Requeteur & { close(): Promise<void> }> {
   const db = new PGlite();
-  for (const f of ['01-init.sql', '02-collecte.sql', '03-observateurs.sql']) await db.exec(sql(f));
+  for (const f of readdirSync(DOSSIER_SQL).filter((x) => /^\d+-[\w-]+\.sql$/.test(x)).sort()) await db.exec(sql(f));
   return db as unknown as Requeteur & { close(): Promise<void> };
 }
 

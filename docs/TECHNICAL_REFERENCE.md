@@ -283,10 +283,10 @@ jokkoondiral/
 │   │   ├── src/components/        ← Composants Astro réutilisables
 │   │   └── astro.config.mjs       ← Configuration Astro
 │   │
-│   ├── dashboard/                 ← Dashboard privé (React + Refine.js)
-│   │   ├── src/pages/             ← Pages du dashboard (liste, détail)
+│   ├── dashboard/                 ← Dashboard de la coordination (React + Refine v5)
+│   │   ├── src/features/          ← Pages par domaine (observateurs, signalements…)
 │   │   ├── src/components/        ← Composants React du backoffice
-│   │   └── refine.config.ts       ← Configuration Refine (ressources, API)
+│   │   └── src/providers/         ← dataProvider / authProvider (API /api/admin)
 │   │
 │   └── webhooks/                  ← Service de réception terrain (Node.js)
 │       ├── src/handlers/          ← Un fichier par canal (whatsapp, sms, telegram)

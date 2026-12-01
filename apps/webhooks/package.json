@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
     "observateurs": "tsx scripts/observateurs.ts",
+    "comptes": "tsx scripts/comptes.ts",
     "migrer": "tsx scripts/migrer.ts"
   },
   "dependencies": {

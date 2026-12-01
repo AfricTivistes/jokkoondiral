@@ -27,3 +27,13 @@ GRANT SELECT, INSERT ON observateurs, appareils, activations TO jk_collecte;
 GRANT UPDATE (lien_activation, generer_lien, actif) ON observateurs TO jk_collecte;
 GRANT UPDATE (dernier_usage) ON appareils TO jk_collecte;
 GRANT UPDATE (utilise_le) ON activations TO jk_collecte;
+
+-- Dashboard de la coordination (API /api/admin, même service) : comptes, sessions, journal,
+-- lecture des signalements, réactivation d'un observateur et révocation d'un téléphone.
+GRANT SELECT ON base_reports TO jk_collecte;
+GRANT UPDATE (expire_le) ON observateurs TO jk_collecte;
+GRANT UPDATE (revoque_le) ON appareils TO jk_collecte;
+GRANT SELECT, INSERT ON comptes, journal_admin TO jk_collecte;
+GRANT UPDATE (derniere_connexion, actif, hash_mdp) ON comptes TO jk_collecte;
+GRANT SELECT, INSERT, DELETE ON sessions TO jk_collecte;
+GRANT USAGE ON SEQUENCE journal_admin_id_seq TO jk_collecte;
