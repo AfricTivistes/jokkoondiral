@@ -92,7 +92,7 @@ Le dashboard remplace le `curl` ci-dessus pour la gestion courante : comptes nom
    - **Site Netlify distinct** : Add new site → même dépôt, même branche, **Base directory = `apps/dashboard`** : Netlify lit [`apps/dashboard/netlify.toml`](../apps/dashboard/netlify.toml) (build, relais `/webhooks/*`, en-têtes). L'adresse du serveur dans ce fichier doit être la même que pour la PWA.
 3. Ouvrir `<dashboard>/` (rechargement forcé après un redéploiement), se connecter, puis suivre le [guide de la coordination](./GUIDE_COORDINATION.md) : enrôler un observateur par QR, gérer ses téléphones, vérifier ou rejeter un signalement.
 
-Comptes supplémentaires : sans shell sur le serveur (Render gratuit), seul le premier compte peut être créé (par les variables ci-dessus, quand aucun compte n'existe). Un écran de gestion des comptes est prévu dans S1 (#13).
+Comptes supplémentaires : le premier compte est le **super admin** ; il crée les autres (coordinateur, modérateur, lecteur) depuis le menu **Comptes** du dashboard, sans shell sur le serveur.
 
 | Scénario dashboard | Attendu |
 |---|---|

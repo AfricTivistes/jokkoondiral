@@ -165,11 +165,11 @@ docker compose exec -it webhooks node comptes.js ajouter coordination@votre-doma
 # Mot de passe demandé au clavier (12 caractères au moins), jamais en argument.
 ```
 
-Puis un compte **par membre** de la coordination (`--role coordinateur`). Autres commandes : `lister`, `mot-de-passe <email>`, `desactiver <email>`. Guide d'utilisation pour l'équipe : [GUIDE_COORDINATION.md](./GUIDE_COORDINATION.md).
+C'est le **super admin**, unique ([ADR-0014](./decisions/0014-roles-et-super-admin.md)). Il crée ensuite les comptes de l'équipe (coordinateur, modérateur, lecteur) **depuis le dashboard**, menu **Comptes**. Secours s'il perd l'accès : `docker compose exec -it webhooks node comptes.js admin <email>`. Autres commandes : `lister`, `mot-de-passe <email>`, `desactiver <email>`. Guide d'utilisation pour l'équipe : [GUIDE_COORDINATION.md](./GUIDE_COORDINATION.md).
 
 Sans accès au conteneur, le premier compte peut être créé au démarrage : `JK_ADMIN_EMAIL` et `JK_ADMIN_MOT_DE_PASSE` dans `.env`, `docker compose up -d webhooks`, puis **retirer le mot de passe de `.env`** (le compte reste).
 
-**Mise à jour d'une installation existante** (volume PostgreSQL créé avant le dashboard) : les scripts `infra/postgres/05-comptes.sql` et `06-moderation.sql` ne s'exécutent pas tout seuls. La commande `node comptes.js` les applique avant de créer le compte ; sinon, mettre `MIGRER_AU_DEMARRAGE=1` dans `.env` le temps d'un redémarrage. Avec le rôle `jk_collecte`, rejouer `infra/postgres/roles/jk_collecte.sql` après la migration (nouveaux droits du dashboard).
+**Mise à jour d'une installation existante** (volume PostgreSQL créé avant le dashboard) : les scripts `infra/postgres/05-comptes.sql`, `06-moderation.sql` et `07-roles.sql` ne s'exécutent pas tout seuls. Si plusieurs comptes `admin` existaient, `07-roles.sql` garde le plus ancien et passe les autres en coordinateur. La commande `node comptes.js` les applique avant de créer le compte ; sinon, mettre `MIGRER_AU_DEMARRAGE=1` dans `.env` le temps d'un redémarrage. Avec le rôle `jk_collecte`, rejouer `infra/postgres/roles/jk_collecte.sql` après la migration (nouveaux droits du dashboard).
 
 **Vérifier** : ouvrir `https://votre-domaine.org/dashboard/` et se connecter ; `node comptes.js lister` affiche alors la dernière connexion.
 

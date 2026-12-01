@@ -5,6 +5,7 @@
 - **Date :** 2026-12-01
 - **Modifie :** [ADR-0002](./0002-couche-acces-donnees.md) (tranche la lecture par le dashboard)
 - **Suivi :** issue #24
+- **Modifiée par :** [ADR-0014](./0014-roles-et-super-admin.md) (rôles distincts, super admin unique, comptes gérés depuis le dashboard)
 
 ## Contexte
 
