@@ -27,6 +27,8 @@ ENV NODE_ENV=production \
     MIGRATIONS_DIR=/app/migrations
 
 COPY --from=builder /app/apps/webhooks/dist/index.js ./index.js
+# Comptes de la coordination (dashboard) : docker compose exec -it webhooks node comptes.js ajouter <email> --role admin
+COPY --from=builder /app/apps/webhooks/dist/comptes.js ./comptes.js
 COPY --from=builder /app/packages/protocole/protocoles ./protocoles
 # Schéma PostgreSQL, appliqué au démarrage si MIGRER_AU_DEMARRAGE=1 (base gérée : Render, VPS…)
 COPY infra/postgres/*.sql ./migrations/

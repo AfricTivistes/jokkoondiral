@@ -5,7 +5,7 @@
   "description": "Réception multi-canaux : Telegram, SMS, WhatsApp",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js --log-level=warning",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js --log-level=warning && esbuild scripts/comptes.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/comptes.js --log-level=warning",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",

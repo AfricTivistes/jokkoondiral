@@ -74,6 +74,11 @@ services:
       KOBO_TOKEN: ${KOBO_TOKEN:-}
       DATA_DIR: /data
       PIECES_DIR: /data/pieces
+      # Mise à jour d'une base existante : appliquer les nouveaux scripts infra/postgres au démarrage
+      MIGRER_AU_DEMARRAGE: ${MIGRER_AU_DEMARRAGE:-}
+      # Premier compte du dashboard, créé au démarrage s'il n'en existe aucun (sinon : node comptes.js)
+      JK_ADMIN_EMAIL: ${JK_ADMIN_EMAIL:-}
+      JK_ADMIN_MOT_DE_PASSE: ${JK_ADMIN_MOT_DE_PASSE:-}
     secrets:
       - jk_secret
     volumes:
