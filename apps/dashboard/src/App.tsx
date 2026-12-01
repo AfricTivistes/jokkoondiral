@@ -10,13 +10,14 @@ import { Connexion } from './features/connexion/Connexion';
 import { CreerObservateur } from './features/observateurs/Creer';
 import { FicheObservateur } from './features/observateurs/Fiche';
 import { ListeObservateurs } from './features/observateurs/Liste';
+import { FicheSignalement } from './features/signalements/Fiche';
 import { ListeSignalements } from './features/signalements/Liste';
 import { authProvider } from './providers/authProvider';
 import { dataProvider } from './providers/dataProvider';
 
 const resources = [
   { name: 'observateurs', list: '/observateurs', create: '/observateurs/nouveau', show: '/observateurs/:id', meta: { label: 'Observateurs' } },
-  { name: 'signalements', list: '/signalements', meta: { label: 'Signalements' } },
+  { name: 'signalements', list: '/signalements', show: '/signalements/:id', meta: { label: 'Signalements' } },
 ];
 
 export default function App() {
@@ -48,7 +49,10 @@ export default function App() {
               <Route path="nouveau" element={<CreerObservateur />} />
               <Route path=":id" element={<FicheObservateur />} />
             </Route>
-            <Route path="/signalements" element={<ListeSignalements />} />
+            <Route path="/signalements">
+              <Route index element={<ListeSignalements />} />
+              <Route path=":id" element={<FicheSignalement />} />
+            </Route>
             <Route path="*" element={<p className="etat">Page introuvable.</p>} />
           </Route>
           {/* Hors <Authenticated> : un échec de connexion ne doit pas démonter le formulaire. */}
