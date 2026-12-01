@@ -82,6 +82,22 @@ curl -X POST <pwa>/webhooks/api/collect/observateurs/lien \
 
 Sans l'en-tête, la réponse est `401`. Remettre le lien à l'observateur, sous forme de QR ou par un canal sûr.
 
+## 4 bis. Gérer les observateurs depuis le dashboard
+
+Le dashboard remplace le `curl` ci-dessus pour la gestion courante : comptes nominatifs, journal des actions, réactivation et révocation d'un seul téléphone ([ADR-0013](./decisions/0013-api-administration-et-comptes.md)).
+
+1. **Premier compte.** La base étant fermée, il est créé au démarrage du serveur : dans Render, ajouter `JK_ADMIN_EMAIL=coordination@exemple.org` et `JK_ADMIN_MOT_DE_PASSE=<12 caractères au moins>`. Au redéploiement, les journaux affichent `👤 Dashboard : premier compte créé`. **Retirer ensuite `JK_ADMIN_MOT_DE_PASSE`** (le compte reste).
+2. **Site Netlify distinct.** Add new site → même dépôt, même branche, **Base directory = `apps/dashboard`** : Netlify lit [`apps/dashboard/netlify.toml`](../apps/dashboard/netlify.toml) (build du dashboard, relais `/webhooks/*` vers le serveur, en-têtes). L'adresse du serveur dans ce fichier doit être la même que pour la PWA.
+3. Ouvrir `<dashboard>/`, se connecter, puis **Observateurs → + Nouvel observateur** : le QR s'affiche une fois (copier, imprimer). La fiche de l'observateur permet ensuite : nouveau lien, désactiver, réactiver (avec une nouvelle fin d'accès si besoin), révoquer un téléphone.
+
+| Scénario dashboard | Attendu |
+|---|---|
+| Sans session | Toute page renvoie vers `/connexion` ; l'API répond `401` |
+| 5 mauvais mots de passe | `Trop d'essais. Réessayez dans 15 minutes.` |
+| Révoquer un téléphone | Ce téléphone est refusé (« accès révoqué »), les autres continuent |
+| Réactiver | Les téléphones non révoqués refonctionnent |
+| Accueil | Compteurs, état du serveur, dernières actions (qui, quoi, quand) |
+
 ## 5. Vérifier
 
 | Scénario | Attendu | Où le voir |
@@ -108,7 +124,8 @@ Validé en novembre 2026 : activation d'un observateur de test, puis un signalem
 
 - **Secrets jetables.** Générer `JK_SECRET` et `JK_WEBHOOK_SECRET` pour le test seulement. Les régénérer s'ils ont circulé (messagerie, conversation, capture d'écran) et ne jamais les réutiliser ailleurs. Changer `JK_SECRET` invalide tous les téléphones activés.
 - Base fermée à l'extérieur ; `DATABASE_URL` n'est saisie que dans Render.
-- Aucun jeton de base dans le navigateur : la PWA ne connaît que l'adresse `/webhooks`.
+- Aucun jeton de base dans le navigateur : la PWA et le dashboard ne connaissent que l'adresse `/webhooks`. La session du dashboard est un cookie `HttpOnly; Secure; SameSite=Strict`.
+- Mot de passe du premier compte : à retirer de l'environnement Render une fois le compte créé.
 
 ## Piloter Render depuis un assistant de code (facultatif)
 

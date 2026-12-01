@@ -23,17 +23,17 @@ Les socles ne sont pas des outils visibles par l'observateur, mais tous les autr
 - **Données :** piratage cité par 22 ; alertes « tentative d'intrusion » voulues par 27 ; « accès sécurisé pour les observateurs en zone à risques » (plusieurs pays).
 - **Briques open source :** authentification NocoDB ou couche dédiée (voir Décisions) ; TOTP pour la 2FA.
 - **Où :** `apps/dashboard/src/providers/authProvider.ts`, rôles dans `packages/shared/src/types.ts` (`UserRole` existe).
-- **État :** authProvider du dashboard toujours ébauché ; côté terrain, chaque téléphone d'observateur est identifié par une clé propre et révocable ([ADR-0011](../decisions/0011-acces-aux-donnees-et-identite.md)). Reste : comptes de l'équipe, rôles, 2FA, retrait du jeton NocoDB du navigateur.
+- **État :** dashboard : comptes de la coordination en PostgreSQL (`pnpm comptes`), mot de passe scrypt, session par cookie httpOnly, journal des actions, jeton NocoDB retiré du navigateur ([ADR-0013](../decisions/0013-api-administration-et-comptes.md), issue #24) ; côté terrain, chaque téléphone d'observateur est identifié par une clé propre et révocable ([ADR-0011](../decisions/0011-acces-aux-donnees-et-identite.md)). Reste : rôles distincts (modérateur, lecteur), gestion des comptes depuis l'écran, 2FA.
 
 **Remarques des tests en ligne (novembre 2026)** : l'enrôlement et la désactivation reposent sur un seul secret partagé : quiconque le possède peut créer ou couper des observateurs, sans trace de qui l'a fait.
 
 **Premières tâches**
 
-- [ ] Supprimer le jeton côté navigateur
-- [ ] Brancher la connexion
+- [x] Supprimer le jeton côté navigateur
+- [x] Brancher la connexion
 - [ ] Contrôle d'accès par rôle
-- [ ] Rôle « coordinateur » autorisé à gérer les observateurs (R5), distinct de « modérateur »
-- [ ] Remplacer le secret partagé `JK_WEBHOOK_SECRET` (qui donne tous les droits sur le registre) par des comptes nominatifs de la coordination ; le garder seulement pour le webhook NocoDB, sur le réseau interne
+- [ ] Rôle « coordinateur » autorisé à gérer les observateurs (R5), distinct de « modérateur » — rôles `admin` et `coordinateur` créés, « modérateur » et « lecteur » à venir
+- [x] Remplacer le secret partagé `JK_WEBHOOK_SECRET` (qui donne tous les droits sur le registre) par des comptes nominatifs de la coordination ; le garder seulement pour le webhook NocoDB, sur le réseau interne
 - [ ] 2FA obligatoire pour les comptes qui gèrent les observateurs
 
 

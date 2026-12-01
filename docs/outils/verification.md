@@ -22,7 +22,7 @@ C'est le cœur de la crédibilité : rien n'est publié sans vérification, et c
 - **Données :** espace de modération privé noté 3,46 et non négociable pour 8 ; signalement en continu pour 21 OSC, plusieurs fois par heure pour 11 ; coordinateurs sur smartphone 19, sur les deux supports 22.
 - **Briques open source :** `Refine.js` (`useTable`, `useForm`), déjà choisi.
 - **Où :** `apps/dashboard`.
-- **État :** deux pages vides avec TODO dans `App.tsx` ; fournisseur de données générique non adapté à NocoDB.
+- **État :** liste des signalements **en lecture seule** dans le dashboard (Refine v5 : filtres gravité, catégorie, statut, pagination, rafraîchissement 30 s, lien vers l'observateur), via `/api/admin/signalements` ([ADR-0013](../decisions/0013-api-administration-et-comptes.md)). Reste : fiche détail, actions valider / rejeter / demander un complément.
 
 **Premières tâches**
 

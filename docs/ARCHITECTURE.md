@@ -34,9 +34,8 @@ Deux vues : **ce qui tourne aujourd'hui** dans le dépôt, et **l'architecture c
 Limites connues (détail dans les fiches d'outils) :
 
 - Texte seul : les médias WhatsApp sont ignorés (R1), aucun coffre des preuves (M2).
-- Le dashboard embarque un jeton NocoDB complet côté navigateur (`VITE_NOCODB_API_TOKEN`) : contraire à l'exigence « aucun jeton d'API exposé » (S1, S3).
-- Pas de journal d'audit (M4), pas de rôles appliqués (S1), pas de notion d'organisation (S2) ni de scrutin (A4).
-- `pnpm typecheck` échoue sur deux fichiers existants (`apps/dashboard/src/providers/dataProvider.nocodb.ts`, `apps/webhooks/src/handlers/telegram.ts`).
+- Pas de journal d'audit des signalements (M4) ; le dashboard a des comptes et un journal de ses actions ([ADR-0013](./decisions/0013-api-administration-et-comptes.md)) mais pas encore de rôles distincts ni de 2FA (S1) ; pas de notion d'organisation (S2) ni de scrutin (A4).
+- `pnpm typecheck` passe sur tout le dépôt (décembre 2026).
 
 ## 2. Cible
 
