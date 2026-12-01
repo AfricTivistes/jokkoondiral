@@ -2,14 +2,13 @@
 // Logique indépendante d'Express et du stockage (dépendances injectées) : testable avec `node --test`.
 //
 // POST /api/collect                       { envoi }  → dépôt principal (status = pending) + copies
-// POST /api/collect/:instanceID/pieces    une photo par requête → disque (amorce du coffre des preuves, M2)
+// POST /api/collect/:instanceID/pieces    une photo par requête → coffre des preuves (M2, src/preuves)
 // L'auteur (observateur authentifié) est établi en amont par l'identification (src/identite).
 
-import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { champs, libelleOption, verifierEnvoi, type Envoi, type Protocole, type ValeurLieu } from '@jokkoondiral/protocole';
+import { deposer } from '../preuves/coffre';
+import { DepotPreuvesDisque } from '../preuves/depot-disque';
+import type { DepotPreuves } from '../preuves/types';
 import type { FileCopies } from '../stockage/file-copies';
 import type { DepotSignalements } from '../stockage/types';
 
@@ -23,6 +22,8 @@ export interface Dependances {
   principal: DepotSignalements;
   copies: DepotSignalements[];
   file: FileCopies;
+  /** Fiches du coffre des preuves ; par défaut, sur le disque à côté des pièces. */
+  preuves?: DepotPreuves;
   env: NodeJS.ProcessEnv;
   journal?: (message: string) => void;
   maintenant?: () => number;
@@ -33,10 +34,10 @@ export interface Reponse {
   corps: Record<string, unknown>;
 }
 
-const TAILLE_PIECE_MAX = 3 * 1024 * 1024;
-const TYPES_PIECE: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const INSTANCE = /^uuid:[0-9a-f-]{36}$/i;
 const ID_PIECE = /^[0-9a-f-]{36}$/i;
+/** Refus du coffre des preuves → statut HTTP renvoyé à la PWA (inchangé par rapport à la v0.1). */
+const STATUT_REFUS = { identifiant: 400, type: 415, taille: 413 } as const;
 
 /** Ligne base_reports : colonnes du noyau (champs « colonne ») + champs d'extension dans `extra`. */
 export function versLigne(proto: Protocole, envoi: Envoi, auteur: Auteur): Record<string, unknown> {
@@ -112,12 +113,9 @@ export interface PieceRecue {
   contenu: Buffer;
 }
 
-/** Enregistre une photo sur disque avec son empreinte SHA-256 et l'heure de réception serveur. */
+/** Confie une photo au coffre des preuves (M2) : empreinte SHA-256, heure de réception serveur, fiche scellée. */
 export async function recevoirPiece(p: PieceRecue, auteur: Auteur, d: Dependances): Promise<Reponse> {
   if (!INSTANCE.test(p.instanceID) || !ID_PIECE.test(p.pieceId)) return { status: 400, corps: { ok: false, erreur: 'identifiant' } };
-  const extension = TYPES_PIECE[p.type];
-  if (!extension) return { status: 415, corps: { ok: false, erreur: 'type' } };
-  if (!p.contenu?.length || p.contenu.length > TAILLE_PIECE_MAX) return { status: 413, corps: { ok: false, erreur: 'taille' } };
 
   if (d.principal.peutRetrouver) {
     try {
@@ -127,22 +125,14 @@ export async function recevoirPiece(p: PieceRecue, auteur: Auteur, d: Dependance
     }
   }
 
-  const dossier = join(d.env.PIECES_DIR || 'pieces', p.instanceID.replace(/^uuid:/, ''));
-  const fichier = join(dossier, `${p.pieceId}.${extension}`);
-  if (existsSync(fichier)) return { status: 200, corps: { ok: true, deja_recue: true } };
-  const empreinte = createHash('sha256').update(p.contenu).digest('hex');
-  await mkdir(dossier, { recursive: true });
-  await writeFile(fichier, p.contenu);
-  await writeFile(`${fichier}.json`, JSON.stringify({
-    instance_id: p.instanceID,
-    piece_id: p.pieceId,
-    type: p.type,
-    taille: p.contenu.length,
-    sha256: empreinte,
-    observateur_code: auteur.observateur_code,
-    recue_le: new Date(d.maintenant?.() ?? Date.now()).toISOString(),
-  }, null, 2));
+  const racine = d.env.PIECES_DIR || 'pieces';
+  const r = await deposer(
+    { instance_id: p.instanceID, canal: 'collect', piece_id: p.pieceId, type_mime: p.type, contenu: p.contenu, observateur_code: auteur.observateur_code, appareil_id: auteur.appareil_id },
+    { racine, depot: d.preuves ?? new DepotPreuvesDisque(racine), maintenant: d.maintenant },
+  );
+  if (r.statut === 'refusee') return { status: STATUT_REFUS[r.raison], corps: { ok: false, erreur: r.raison } };
+  if (r.statut === 'deja_presente') return { status: 200, corps: { ok: true, deja_recue: true } };
   // Trace vérifiable sans accès à la base : identifiant court, taille, début d'empreinte (aucune donnée personnelle).
-  (d.journal ?? console.log)(`🖼️ Collecte : photo reçue pour ${p.instanceID.slice(5, 13)} (${Math.round(p.contenu.length / 1024)} Ko, sha256 ${empreinte.slice(0, 12)}…, ${auteur.observateur_code})`);
-  return { status: 201, corps: { ok: true, sha256: empreinte } };
+  (d.journal ?? console.log)(`🖼️ Collecte : photo reçue pour ${p.instanceID.slice(5, 13)} (${Math.round(r.preuve.taille / 1024)} Ko, sha256 ${r.preuve.sha256.slice(0, 12)}…, ${auteur.observateur_code})`);
+  return { status: 201, corps: { ok: true, sha256: r.preuve.sha256 } };
 }

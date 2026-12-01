@@ -41,12 +41,12 @@ Suivi : [issues `[M1]`](https://github.com/AfricTivistes/jokkoondiral/issues?q=i
 - **Données :** preuves multimédia notées 4,02 / 5 (1re) ; photo 41, texte 36, vidéo 33, audio 27, document scanné 24 ; horodatage obligatoire et non modifiable pour 25.
 - **Briques open source :** stockage disque du VPS (ou MinIO si volume) ; sharp / ffmpeg pour compresser ; SHA-256 natif de Node.
 - **Où :** module partagé appelé par `apps/webhooks` ; table `evidences` dans `infra/postgres`.
-- **État :** amorcé par la collecte C1 : photos reçues stockées sur disque (`PIECES_DIR`) avec empreinte SHA-256 et horodatage serveur ; table `evidences`, quotas, purge et lecture protégée restent à faire.
+- **État :** coffre en place dans `apps/webhooks/src/preuves/` (`deposer()`), utilisé par la collecte C1 : empreinte SHA-256 et heure serveur à la réception, écriture exclusive (jamais d'écrasement), fiches dans la table `evidences` scellée par déclencheur, via NocoDB (défaut) ou PostgreSQL, ou sur disque quand le principal est Kobo (`STOCKAGE_PREUVES`), droits minimaux de `jk_collecte`. Restent : vocaux, quotas, purge et lecture protégée.
 
 **Premières tâches**
 
-- [ ] Table des preuves
-- [ ] Calcul d'empreinte à la réception
+- [x] Table des preuves
+- [x] Calcul d'empreinte à la réception
 - [ ] Quotas et purge
 - [ ] Lecture protégée (jamais d'URL publique devinée)
 
