@@ -4,6 +4,7 @@
 - **Outils concernés :** R5, S1, S3, C1 (et C7 pour Kobo)
 - **Date :** 2026-11-26
 - **Tranche en partie :** [ADR-0002](./0002-couche-acces-donnees.md), pour l'**écriture** des signalements
+- **Modifiée par :** [ADR-0012](./0012-postgresql-stockage-par-defaut.md) — le stockage par défaut devient PostgreSQL (NocoDB reste une option)
 
 ## Contexte
 

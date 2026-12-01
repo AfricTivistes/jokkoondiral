@@ -47,15 +47,15 @@ Le protocole est lu au démarrage depuis la même configuration que la PWA (`app
 | Variable | Valeurs | Rôle |
 |---|---|---|
 | `IDENTIFICATION` | `appareils` (défaut) · `codes` | Téléphone activé par lien à usage unique, ou codes partagés |
-| `STOCKAGE_SIGNALEMENTS` | `nocodb` (défaut) · `postgres` · `kobo` | Dépôt principal (source de vérité) |
+| `STOCKAGE_SIGNALEMENTS` | `postgres` (défaut) · `nocodb` · `kobo` | Dépôt principal (source de vérité) |
 | `STOCKAGE_COPIES` | ex. `kobo` | Copies, reprises automatiquement si elles échouent |
-| `REGISTRE_OBSERVATEURS` | `nocodb` · `postgres` | Où vit le registre (Kobo ne peut pas l'héberger) |
+| `REGISTRE_OBSERVATEURS` | `postgres` · `nocodb` | Où vit le registre ; défaut : comme le dépôt principal (Kobo ne peut pas l'héberger) |
 
 Routes complémentaires : `POST /api/collect/activation` (jeton du lien → clé du téléphone), `POST /api/collect/observateurs/lien` (en-tête `X-Jk-Webhook` : webhook NocoDB, ou `{"ajouter": {…}}` pour créer un observateur et obtenir son lien sans NocoDB), `GET /api/collect/sante` (état des bases, sans secret).
 
 Schéma PostgreSQL d'une base gérée : `MIGRER_AU_DEMARRAGE=1` (au démarrage) ou `pnpm --filter webhooks migrer` ; scripts lus dans `MIGRATIONS_DIR` (défaut : `infra/postgres`), chacun appliqué une seule fois (table `migrations_appliquees`). Les envois portent `Authorization: Appareil <id>.<secret>`.
 
-Code : `src/stockage/` (adaptateurs NocoDB, PostgreSQL, Kobo ; contrôle HTTPS/TLS ; secrets `*_FILE` ; file de reprise), `src/identite/` (enrôlement, activation, révocation, chiffrement). Gestion en ligne de commande : `pnpm observateurs ajouter|lien|desactiver|importer`. Guides : [nocodb-registre.md](../../docs/nocodb-registre.md), [DEPLOYMENT.md](../../docs/DEPLOYMENT.md), [ADR-0011](../../docs/decisions/0011-acces-aux-donnees-et-identite.md).
+Code : `src/stockage/` (adaptateurs NocoDB, PostgreSQL, Kobo ; contrôle HTTPS/TLS ; secrets `*_FILE` ; file de reprise), `src/identite/` (enrôlement, activation, révocation, chiffrement). Gestion en ligne de commande : `pnpm observateurs ajouter|lien|desactiver|importer`. Guides : [nocodb-registre.md](../../docs/nocodb-registre.md), [DEPLOYMENT.md](../../docs/DEPLOYMENT.md), [ADR-0011](../../docs/decisions/0011-acces-aux-donnees-et-identite.md), [ADR-0012](../../docs/decisions/0012-postgresql-stockage-par-defaut.md).
 
 ## 🚀 Démarrage rapide
 
