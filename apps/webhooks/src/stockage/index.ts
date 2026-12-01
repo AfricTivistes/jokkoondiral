@@ -4,14 +4,15 @@
 // STOCKAGE_COPIES         liste facultative, ex. "kobo"         — copies avec reprise automatique
 // IDENTIFICATION          appareils (défaut) | codes
 // REGISTRE_OBSERVATEURS   nocodb | postgres                     — défaut : celui du dépôt principal
-// STOCKAGE_PREUVES        postgres | disque                     — fiches du coffre des preuves (M2) ;
-//                         défaut : postgres si le dépôt principal est postgres, sinon disque
+// STOCKAGE_PREUVES        nocodb | postgres | disque            — fiches du coffre des preuves (M2) ;
+//                         défaut : comme STOCKAGE_SIGNALEMENTS, et disque si le principal est kobo
 // PIECES_DIR              dossier des pièces (photos, vocaux…)
 // DATA_DIR                dossier de travail (file de reprise des copies)
 
 import { join } from 'node:path';
 import { Identite, type ModeIdentification } from '../identite/identite';
 import { DepotPreuvesDisque } from '../preuves/depot-disque';
+import { DepotPreuvesNocoDB } from '../preuves/depot-nocodb';
 import { DepotPreuvesPostgres } from '../preuves/depot-postgres';
 import type { DepotPreuves } from '../preuves/types';
 import { FileCopies } from './file-copies';
@@ -67,8 +68,8 @@ export async function configurerStockage(env: NodeJS.ProcessEnv, opts: OptionsSt
   const nomRegistre = mode === 'codes' ? null : (env.REGISTRE_OBSERVATEURS || nomPrincipal);
   if (nomRegistre === 'kobo') throw new Error('Kobo ne peut pas héberger le registre des observateurs : REGISTRE_OBSERVATEURS=nocodb ou postgres (ou IDENTIFICATION=codes)');
   if (nomRegistre && nomRegistre !== 'nocodb' && nomRegistre !== 'postgres') throw new Error(`REGISTRE_OBSERVATEURS inconnu : ${nomRegistre}`);
-  const nomPreuves = env.STOCKAGE_PREUVES || (nomPrincipal === 'postgres' ? 'postgres' : 'disque');
-  if (nomPreuves !== 'postgres' && nomPreuves !== 'disque') throw new Error(`STOCKAGE_PREUVES inconnu : ${nomPreuves} (postgres ou disque)`);
+  const nomPreuves = env.STOCKAGE_PREUVES || (nomPrincipal === 'kobo' ? 'disque' : nomPrincipal);
+  if (nomPreuves !== 'nocodb' && nomPreuves !== 'postgres' && nomPreuves !== 'disque') throw new Error(`STOCKAGE_PREUVES inconnu : ${nomPreuves} (nocodb, postgres ou disque)`);
 
   let nocodb: ClientNocoDB | null = null;
   let requeteur: Requeteur | null = opts.requeteur ?? null;
@@ -86,7 +87,10 @@ export async function configurerStockage(env: NodeJS.ProcessEnv, opts: OptionsSt
   const principal = await fabriquer(nomPrincipal);
   const copies = await Promise.all(copiesDemandees.map((c) => fabriquer(c as NomDepot)));
   const registre: Registre | null = nomRegistre === 'nocodb' ? new RegistreNocoDB(obtenirNocodb()) : nomRegistre === 'postgres' ? new RegistrePostgres(await obtenirPg()) : null;
-  const preuves: DepotPreuves = nomPreuves === 'postgres' ? new DepotPreuvesPostgres(await obtenirPg()) : new DepotPreuvesDisque(env.PIECES_DIR || 'pieces');
+  const preuves: DepotPreuves =
+    nomPreuves === 'nocodb' ? new DepotPreuvesNocoDB(obtenirNocodb())
+      : nomPreuves === 'postgres' ? new DepotPreuvesPostgres(await obtenirPg())
+        : new DepotPreuvesDisque(env.PIECES_DIR || 'pieces');
 
   if (mode === 'codes') avertissements.push('IDENTIFICATION=codes : codes partagés, sans révocation par téléphone. À réserver au développement ou à une très petite équipe.');
   if (tlsDesactiveAutorise(env)) avertissements.push('AUTORISER_SANS_TLS=1 : connexions non chiffrées autorisées vers des bases distantes. Jamais en production.');

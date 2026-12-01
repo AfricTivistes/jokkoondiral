@@ -9,7 +9,7 @@ type Ligne = Record<string, unknown>;
 
 /** Faux serveur NocoDB : GET ?where=(col,eq,val)~and(...), POST, PATCH /table/:Id. Kobo : statut configurable. */
 export function fauxServeurs(options: { koboStatut?: number; nocodbStatut?: number } = {}) {
-  const tables: Record<string, Ligne[]> = { base_reports: [], observateurs: [], appareils: [], activations: [] };
+  const tables: Record<string, Ligne[]> = { base_reports: [], observateurs: [], appareils: [], activations: [], evidences: [] };
   const appels: string[] = [];
   let suivant = 1;
   const f = (async (url: string | URL, init?: RequestInit) => {
@@ -23,7 +23,12 @@ export function fauxServeurs(options: { koboStatut?: number; nocodbStatut?: numb
     if (iTable < 0) return new Response('{}', { status: 404 });
     const table = tables[morceaux[iTable]];
     if (methode === 'POST') {
-      table.push({ Id: suivant++, ...JSON.parse(String(init!.body)) });
+      const nouvelle = JSON.parse(String(init!.body));
+      // Contrainte d'unicité (canal, piece_id) de la table evidences, comme dans PostgreSQL.
+      if (table === tables.evidences && table.some((l) => l.canal === nouvelle.canal && l.piece_id === nouvelle.piece_id)) {
+        return new Response('{"msg":"duplicate key value violates unique constraint"}', { status: 400 });
+      }
+      table.push({ Id: suivant++, ...nouvelle });
       return Response.json({});
     }
     if (methode === 'PATCH') {

@@ -9,10 +9,12 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { deposer, empreinte, type PieceADeposer } from '../src/preuves/coffre';
 import { DepotPreuvesDisque } from '../src/preuves/depot-disque';
+import { DepotPreuvesNocoDB } from '../src/preuves/depot-nocodb';
 import { DepotPreuvesPostgres } from '../src/preuves/depot-postgres';
 import type { DepotPreuves } from '../src/preuves/types';
 import { configurerStockage } from '../src/stockage';
 import { migrer } from '../src/stockage/migrations';
+import { clientNocoDB } from '../src/stockage/nocodb';
 import type { Requeteur } from '../src/stockage/postgres';
 import { fauxServeurs, SECRET_TEST } from './aides';
 
@@ -27,8 +29,11 @@ async function basePreuves() {
   return db;
 }
 
+const NOCODB_TEST = { NOCODB_API_URL: 'http://nocodb:8080/api/v1/db/data/v1/jk', NOCODB_API_TOKEN: 't' };
+
 const DEPOTS: Array<[string, (racine: string) => Promise<{ depot: DepotPreuves; db?: PGlite }>]> = [
   ['disque', async (racine) => ({ depot: new DepotPreuvesDisque(racine) })],
+  ['NocoDB', async () => ({ depot: new DepotPreuvesNocoDB(clientNocoDB(NOCODB_TEST, fauxServeurs().f)) })],
   ['PostgreSQL', async () => { const db = await basePreuves(); return { depot: new DepotPreuvesPostgres(db as unknown as Requeteur), db }; }],
 ];
 
@@ -130,7 +135,12 @@ test('rôle jk_collecte : peut déposer une preuve, jamais la modifier, la suppr
 test('configuration : STOCKAGE_PREUVES suit le dépôt principal, valeur inconnue refusée, état de santé', async () => {
   const s = fauxServeurs();
   const nocodb = { JK_SECRET: SECRET_TEST, NOCODB_API_URL: 'http://localhost:8080/api', NOCODB_API_TOKEN: 't', PIECES_DIR: mkdtempSync(join(tmpdir(), 'jk-preuves-')) };
-  assert.equal((await configurerStockage(nocodb, { fetch: s.f })).preuves.nom, 'disque');
+  const parDefaut = await configurerStockage(nocodb, { fetch: s.f });
+  assert.equal(parDefaut.preuves.nom, 'nocodb', 'NocoDB par défaut, comme les signalements');
+  assert.ok((await parDefaut.sante()).some((e) => e.nom === 'nocodb' && e.role === 'preuves' && e.ok));
+  assert.equal((await configurerStockage({ ...nocodb, STOCKAGE_PREUVES: 'disque' }, { fetch: s.f })).preuves.nom, 'disque');
+  const kobo = await configurerStockage({ STOCKAGE_SIGNALEMENTS: 'kobo', IDENTIFICATION: 'codes', KOBO_SUBMISSION_URL: 'https://kobo.test/s', KOBO_FORM_ID: 'f', KOBO_TOKEN: 'k' }, { fetch: s.f });
+  assert.equal(kobo.preuves.nom, 'disque', 'avec Kobo, les pièces et leurs fiches restent sur notre serveur');
   await assert.rejects(configurerStockage({ ...nocodb, STOCKAGE_PREUVES: 'minio' }, { fetch: s.f }), /STOCKAGE_PREUVES inconnu/);
 
   const db = await basePreuves();

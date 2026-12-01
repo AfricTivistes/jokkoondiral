@@ -1,9 +1,10 @@
 // Contrat du coffre des preuves (outil M2).
 //
 // Le coffre ne connaît que ces types : la fiche d'une pièce (Preuve) et l'endroit où elle
-// est enregistrée (DepotPreuves). Deux implémentations :
+// est enregistrée (DepotPreuves). Trois implémentations, alignées sur la couche de stockage (ADR-0011) :
+//   - nocodb   : table `evidences` via l'API NocoDB (défaut, comme les signalements) ;
 //   - postgres : table `evidences` (infra/postgres/04-preuves.sql), fiche scellée ;
-//   - disque   : fichier `<piece>.json` à côté de la pièce (instances NocoDB ou Kobo sans PostgreSQL).
+//   - disque   : fiches JSON sous PIECES_DIR (dépôt principal Kobo : les pièces restent sur notre serveur).
 // Le fichier lui-même reste toujours sur le disque du serveur (PIECES_DIR).
 
 import type { EtatDepot } from '../stockage/types';
@@ -46,7 +47,7 @@ export type PreuveConnue = Pick<Preuve, 'id' | 'instance_id' | 'sha256'>;
 export type ResultatEnregistrement = 'ajoutee' | 'deja_presente';
 
 export interface DepotPreuves {
-  readonly nom: 'postgres' | 'disque';
+  readonly nom: 'nocodb' | 'postgres' | 'disque';
   /** Retrouve une pièce par son canal et son identifiant ; null si elle n'a jamais été reçue. */
   trouver(canal: Canal, piece_id: string): Promise<PreuveConnue | null>;
   /** Enregistre la fiche. Ne remplace jamais une fiche existante. Lève une erreur si le dépôt est injoignable. */
