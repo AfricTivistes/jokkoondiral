@@ -18,15 +18,6 @@ export default defineConfig({
       '/webhooks': { target: serveur, changeOrigin: true, rewrite: (p) => p.replace(/^\/webhooks/, '') },
     },
   },
-  build: {
-    chunkSizeWarningLimit: 1000,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router'],
-          refine: ['@refinedev/core', '@refinedev/react-router', '@tanstack/react-query'],
-        },
-      },
-    },
-  },
+  // Pas de découpage manuel : séparer react et react-dom en morceaux distincts casse React 19 au chargement.
+  build: { chunkSizeWarningLimit: 1000 },
 });
