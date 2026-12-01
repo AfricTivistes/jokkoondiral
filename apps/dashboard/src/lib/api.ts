@@ -16,6 +16,9 @@ const MESSAGES: Record<string, string> = {
   registre_non_gere: 'La gestion des observateurs demande le registre PostgreSQL.',
   admin_sans_postgres: 'Le serveur n\'a pas de base PostgreSQL : dashboard indisponible.',
   expire_le: 'Date de fin invalide.',
+  signalement_inconnu: 'Signalement introuvable.',
+  motif_obligatoire: 'Indiquez le motif du rejet.',
+  statut: 'Décision inconnue.',
 };
 
 export async function appeler<T = Record<string, unknown>>(chemin: string, init: { method?: string; body?: unknown } = {}): Promise<T> {

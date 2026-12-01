@@ -1,6 +1,6 @@
 import { useTable } from '@refinedev/core';
 import { Link } from 'react-router';
-import { Etat, Gravite, Pagination, Titre } from '../../components/ui';
+import { Etat, Gravite, Pagination, StatutSignalement, Titre } from '../../components/ui';
 import { CATEGORIES, fDateHeure, GRAVITES, libelle, STATUTS_SIGNALEMENT } from '../../lib/format';
 
 interface Signalement {
@@ -31,7 +31,7 @@ export function ListeSignalements() {
   return (
     <>
       <Titre>Signalements</Titre>
-      <p className="aide">Lecture seule. La file de modération (M1) viendra ensuite. Rafraîchi toutes les 30 secondes.</p>
+      <p className="aide">Ouvrir un signalement pour le vérifier ou le rejeter. Rafraîchi toutes les 30 secondes.</p>
 
       <div className="filtres">
         <select value={valeur('gravite')} onChange={(e) => filtrer('gravite', e.target.value)} aria-label="Gravité">
@@ -67,12 +67,12 @@ export function ListeSignalements() {
               {result.data.map((s) => (
                 <tr key={s.id}>
                   <td data-titre="Reçu">{fDateHeure(s.recu_le)}</td>
-                  <td data-titre="N° suivi"><code>{s.numero_suivi ?? `#${s.id}`}</code>{s.photos > 0 && <span className="aide"> · {s.photos} photo{s.photos > 1 ? 's' : ''}</span>}</td>
+                  <td data-titre="N° suivi"><Link to={`/signalements/${s.id}`}><code>{s.numero_suivi ?? `#${s.id}`}</code></Link>{s.photos > 0 && <span className="aide"> · {s.photos} photo{s.photos > 1 ? 's' : ''}</span>}</td>
                   <td data-titre="Catégorie">{libelle(CATEGORIES, s.categorie)}</td>
                   <td data-titre="Gravité"><Gravite v={s.gravite} libelle={libelle(GRAVITES, s.gravite)} /></td>
                   <td data-titre="Lieu">{s.lieu ?? '—'}{s.bureau_vote && <span className="aide"> · {s.bureau_vote}</span>}</td>
                   <td data-titre="Observateur">{s.observateur ? <Link to={`/observateurs/${s.observateur}`}><code>{s.observateur}</code></Link> : (s.source ?? '—')}</td>
-                  <td data-titre="Statut">{STATUTS_SIGNALEMENT[s.statut ?? ''] ?? s.statut ?? '—'}</td>
+                  <td data-titre="Statut"><StatutSignalement statut={s.statut} /></td>
                 </tr>
               ))}
             </tbody>

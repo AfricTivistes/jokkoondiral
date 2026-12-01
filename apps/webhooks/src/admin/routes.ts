@@ -28,6 +28,8 @@ const FENETRE_ESSAIS_MS = 15 * 60 * 1000;
 const STATUTS: StatutObservateur[] = ['actif', 'desactive', 'expire'];
 const FORMAT_CODE = /^OBS-[0-9A-Z]{4,12}$/;
 const FORMAT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const STATUTS_SIGNALEMENT = ['pending', 'verified', 'rejected'] as const;
+type StatutSignalement = (typeof STATUTS_SIGNALEMENT)[number];
 
 type ReqAuth = Request & { compte?: Compte };
 
@@ -232,6 +234,79 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
         photos: Number(r.pieces_attendues ?? 0),
       })),
     });
+  });
+
+  // ── Fiche et vérification d'un signalement (M1) ───────────
+  const isoOuNull = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
+  const avecRegistre = async () => (await db.query<{ ok: boolean }>("SELECT to_regclass('public.observateurs') IS NOT NULL AS ok")).rows[0]?.ok;
+
+  get('/signalements/:id', async (req, res) => {
+    const id = Number.parseInt(String(req.params.id), 10);
+    if (!Number.isSafeInteger(id) || id < 1) return repondre(res, 404, { ok: false, erreur: 'signalement_inconnu' });
+    const bureau = (await avecRegistre()) ? '(SELECT o.bureau_vote FROM observateurs o WHERE o.code = r.code_collecteur)' : 'NULL';
+    const { rows } = await db.query(
+      `SELECT r.id, r.numero_suivi, r.title, r.description, r.status, r.source, r.created_at, r.updated_at, r.heure_declaree,
+              r.lieu_texte, r.latitude, r.longitude, r.categorie, r.gravite, r.source_information, r.confiance,
+              r.extra, r.extensions, r.protocole, r.pieces_attendues, r.code_collecteur, r.appareil_id, ${bureau} AS bureau_vote
+         FROM base_reports r WHERE r.id = $1`,
+      [id],
+    );
+    const r = rows[0];
+    if (!r) return repondre(res, 404, { ok: false, erreur: 'signalement_inconnu' });
+    const decisions = await db.query(
+      `SELECT d.statut, d.motif, d.note, d.quand, c.email FROM decisions_signalement d LEFT JOIN comptes c ON c.id = d.compte_id
+        WHERE d.signalement_id = $1 ORDER BY d.quand DESC, d.id DESC`,
+      [id],
+    );
+    const nombre = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+    repondre(res, 200, {
+      id: Number(r.id),
+      numero_suivi: r.numero_suivi ?? null,
+      titre: r.title ?? null,
+      description: r.description ?? null,
+      statut: r.status ?? 'pending',
+      source: r.source ?? null,
+      recu_le: isoOuNull(r.created_at),
+      modifie_le: isoOuNull(r.updated_at),
+      heure_declaree: isoOuNull(r.heure_declaree),
+      lieu: r.lieu_texte ?? null,
+      latitude: nombre(r.latitude),
+      longitude: nombre(r.longitude),
+      categorie: r.categorie ?? null,
+      gravite: r.gravite ?? null,
+      source_information: r.source_information ?? null,
+      confiance: r.confiance ?? null,
+      extra: r.extra ?? null,
+      protocole: r.protocole ?? null,
+      extensions: r.extensions ?? null,
+      photos: Number(r.pieces_attendues ?? 0),
+      observateur: r.code_collecteur ?? null,
+      bureau_vote: r.bureau_vote ?? null,
+      // Début de l'identifiant seulement : de quoi distinguer deux téléphones d'un même observateur.
+      telephone: r.appareil_id ? String(r.appareil_id).slice(0, 8) : null,
+      decisions: decisions.rows.map((d) => ({ statut: d.statut, motif: d.motif ?? null, note: d.note ?? null, quand: isoOuNull(d.quand), par: d.email ?? null })),
+    });
+  });
+
+  post('/signalements/:id/decision', async (req, res) => {
+    const id = Number.parseInt(String(req.params.id), 10);
+    const statut = req.body?.statut as StatutSignalement;
+    if (!STATUTS_SIGNALEMENT.includes(statut)) return repondre(res, 400, { ok: false, erreur: 'statut' });
+    const motif = texte(req.body?.motif, 500) ?? null;
+    const note = texte(req.body?.note, 2000) ?? null;
+    if (statut === 'rejected' && !motif) return repondre(res, 400, { ok: false, erreur: 'motif_obligatoire' });
+    if (!Number.isSafeInteger(id) || id < 1) return repondre(res, 404, { ok: false, erreur: 'signalement_inconnu' });
+    const quand = new Date(maintenant()).toISOString();
+    // Une seule requête : le statut et l'historique changent ensemble ou pas du tout.
+    const { rows } = await db.query<{ id: string }>(
+      `WITH maj AS (UPDATE base_reports SET status = $2, updated_at = $6 WHERE id = $1 RETURNING id)
+       INSERT INTO decisions_signalement (signalement_id, compte_id, statut, motif, note, quand)
+       SELECT id, $3, $2, $4, $5, $6 FROM maj RETURNING id`,
+      [id, statut, req.compte!.id, motif, note, quand],
+    );
+    if (!rows[0]) return repondre(res, 404, { ok: false, erreur: 'signalement_inconnu' });
+    await comptes.journaliser(req.compte!.id, `signalement.${statut}`, String(id));
+    repondre(res, 200, { ok: true, id, statut });
   });
 
   // ── Observateurs (registre PostgreSQL) ─────────────────────

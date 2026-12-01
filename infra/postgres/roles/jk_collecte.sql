@@ -37,3 +37,8 @@ GRANT SELECT, INSERT ON comptes, journal_admin TO jk_collecte;
 GRANT UPDATE (derniere_connexion, actif, hash_mdp) ON comptes TO jk_collecte;
 GRANT SELECT, INSERT, DELETE ON sessions TO jk_collecte;
 GRANT USAGE ON SEQUENCE journal_admin_id_seq TO jk_collecte;
+
+-- Vérification des signalements (M1) : seul le statut change, l'historique est en ajout seulement.
+GRANT UPDATE (status, updated_at) ON base_reports TO jk_collecte;
+GRANT SELECT, INSERT ON decisions_signalement TO jk_collecte;
+GRANT USAGE ON SEQUENCE decisions_signalement_id_seq TO jk_collecte;

@@ -194,6 +194,61 @@ test('dashboard : signalements en lecture seule, filtrés, avec le bureau de l\'
   }
 });
 
+test('dashboard : fiche d\'un signalement et décisions de vérification tracées (M1)', async () => {
+  const s = await serveur();
+  try {
+    await new Comptes(s.db).creer(EMAIL, MDP);
+    const { observateur } = await s.stockage.identite.creerObservateur({ bureau_vote: 'Bureau 9' });
+    await s.stockage.principal.enregistrer({
+      title: 'Matériel manquant — Thiès', description: 'Pas assez de bulletins.', status: 'pending', source: 'web', instance_id: 'uuid:m1',
+      numero_suivi: 'JK-0000M001', categorie: 'materiel', gravite: 'moyenne', source_information: 'vu', confiance: 'sur',
+      code_collecteur: observateur.code, lieu_texte: 'Thiès', latitude: 14.79, longitude: -16.93, extra: { tension: 'oui' }, pieces_attendues: 1,
+      appareil_id: '0b6c1c8e-1f4e-4c62-9a3e-1d2b3c4d5e6f',
+    }, {} as never);
+    const { rows } = await s.db.query<{ id: number }>("SELECT id FROM base_reports WHERE numero_suivi = 'JK-0000M001'");
+    const id = rows[0].id;
+
+    assert.equal((await s.appel(`/signalements/${id}`)).status, 401, 'sans session');
+    await s.appel('/connexion', { body: { email: EMAIL, mot_de_passe: MDP } });
+
+    // Fiche complète, sans identifiant complet du téléphone.
+    const f = await s.appel(`/signalements/${id}`);
+    assert.equal(f.status, 200);
+    assert.equal(f.corps.description, 'Pas assez de bulletins.');
+    assert.equal(f.corps.latitude, 14.79);
+    assert.equal(f.corps.bureau_vote, 'Bureau 9');
+    assert.deepEqual(f.corps.extra, { tension: 'oui' });
+    assert.equal(f.corps.telephone, '0b6c1c8e');
+    assert.equal(f.corps.statut, 'pending');
+    assert.deepEqual(f.corps.decisions, []);
+    assert.equal((await s.appel('/signalements/999999')).status, 404);
+    assert.equal((await s.appel('/signalements/abc')).status, 404);
+
+    // Rejet sans motif refusé ; statut inconnu refusé ; aucune trace.
+    assert.equal((await s.appel(`/signalements/${id}/decision`, { body: { statut: 'rejected' } })).status, 400);
+    assert.equal((await s.appel(`/signalements/${id}/decision`, { body: { statut: 'publie' } })).status, 400);
+    assert.equal((await s.appel(`/signalements/${id}/decision`, { body: { statut: 'verified' }, sansEntete: true })).status, 403);
+
+    // Vérifié, puis rejeté avec motif, puis remis à vérifier : historique complet, le plus récent d'abord.
+    assert.equal((await s.appel(`/signalements/${id}/decision`, { body: { statut: 'verified', note: 'Confirmé par téléphone' } })).status, 200);
+    assert.equal((await s.appel('/signalements?status=verified')).corps.total, 1);
+    assert.equal((await s.appel(`/signalements/${id}/decision`, { body: { statut: 'rejected', motif: 'Doublon de JK-0000M000' } })).status, 200);
+    assert.equal((await s.appel(`/signalements/${id}/decision`, { body: { statut: 'pending' } })).status, 200);
+    const h = await s.appel(`/signalements/${id}`);
+    assert.equal(h.corps.statut, 'pending');
+    assert.deepEqual(h.corps.decisions.map((d: { statut: string }) => d.statut), ['pending', 'rejected', 'verified']);
+    assert.equal(h.corps.decisions[1].motif, 'Doublon de JK-0000M000');
+    assert.equal(h.corps.decisions[2].note, 'Confirmé par téléphone');
+    assert.ok(h.corps.decisions.every((d: { par: string }) => d.par === EMAIL));
+    assert.equal((await s.appel('/signalements/999999/decision', { body: { statut: 'verified' } })).status, 404);
+
+    const actions = (await s.appel('/journal')).corps.data.map((l: { action: string }) => l.action);
+    for (const a of ['signalement.verified', 'signalement.rejected', 'signalement.pending']) assert.ok(actions.includes(a), a);
+  } finally {
+    await s.fermer();
+  }
+});
+
 test('dashboard : sans registre PostgreSQL, la gestion des observateurs répond 501', async () => {
   const s = await serveur({ IDENTIFICATION: 'codes', COLLECT_CODES: 'EQ01' });
   try {

@@ -35,8 +35,11 @@ function choixDe(id: string): Choix[] {
   return trouve;
 }
 
-export const CATEGORIES = choixDe('categorie').map((c) => ({ valeur: c.v, libelle: c.label.fr }));
-export const GRAVITES = choixDe('gravite').map((c) => ({ valeur: c.v, libelle: c.label.fr }));
+const listeDe = (id: string) => choixDe(id).map((c) => ({ valeur: c.v, libelle: c.label.fr }));
+export const CATEGORIES = listeDe('categorie');
+export const GRAVITES = listeDe('gravite');
+export const SOURCES_INFORMATION = listeDe('source_information');
+export const CONFIANCES = listeDe('confiance');
 export const libelle = (liste: { valeur: string; libelle: string }[], v?: string | null) => (v ? liste.find((x) => x.valeur === v)?.libelle ?? v : '—');
 
 export const STATUTS_SIGNALEMENT: Record<string, string> = { pending: 'À vérifier', verified: 'Vérifié', rejected: 'Rejeté' };

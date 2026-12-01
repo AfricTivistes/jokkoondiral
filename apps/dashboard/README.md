@@ -10,7 +10,7 @@
 |---|---|---|---|
 | [R5](../../docs/outils/reception.md#r5) | Registre des observateurs | MVP | ✅ liste, création + QR, nouveau lien, désactiver, réactiver, révoquer un téléphone |
 | [S1](../../docs/outils/socles.md#s1) | Identité, rôles, double authentification | MVP | 🟡 comptes + journal ; reste rôles distincts et 2FA |
-| [M1](../../docs/outils/verification.md#m1) | File de modération | MVP | 🟡 liste en lecture seule ; reste fiche et décisions |
+| [M1](../../docs/outils/verification.md#m1) | File de modération | MVP | 🟡 liste, fiche, vérifié / rejeté avec motif et historique ; reste complément demandé, prise en charge |
 | [D2](../../docs/outils/diffusion.md#d2) | Carte interne temps réel | MVP | à créer |
 | [C4](../../docs/outils/collecte.md#c4) | Saisie des appels par un opérateur | V1 | à créer |
 | [A1](../../docs/outils/analyse.md#a1) | Tableau de bord statistiques | V1 | à créer |
@@ -63,7 +63,6 @@ src/
 
 ## 🎯 Prochaines issues
 
-- `[M1]` Fiche signalement + décisions valider / rejeter / demander un complément (tracées)
 - `[S1]` Rôles modérateur et lecteur, gestion des comptes depuis l'écran, 2FA
 - `[R5]` QR imprimables en lot par bureau, import CSV depuis l'écran
 - `[D2]` Carte interne à côté de la liste des signalements

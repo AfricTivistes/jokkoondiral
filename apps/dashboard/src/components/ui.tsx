@@ -11,6 +11,14 @@ export function StatutObservateur({ actif, expire_le }: { actif: boolean; expire
   return <Badge ton="ok">Actif</Badge>;
 }
 
+const TONS_SIGNALEMENT: Record<string, 'ok' | 'danger' | 'alerte'> = { verified: 'ok', rejected: 'danger', pending: 'alerte' };
+const LIBELLES_SIGNALEMENT: Record<string, string> = { pending: 'À vérifier', verified: 'Vérifié', rejected: 'Rejeté' };
+
+export function StatutSignalement({ statut }: { statut?: string | null }) {
+  const s = statut || 'pending';
+  return <Badge ton={TONS_SIGNALEMENT[s] ?? 'neutre'}>{LIBELLES_SIGNALEMENT[s] ?? s}</Badge>;
+}
+
 export function Gravite({ v, libelle }: { v?: string | null; libelle: string }) {
   return <Badge ton={v === 'critique' ? 'danger' : v === 'moyenne' ? 'alerte' : 'neutre'}>{libelle}</Badge>;
 }

@@ -22,11 +22,11 @@ C'est le cœur de la crédibilité : rien n'est publié sans vérification, et c
 - **Données :** espace de modération privé noté 3,46 et non négociable pour 8 ; signalement en continu pour 21 OSC, plusieurs fois par heure pour 11 ; coordinateurs sur smartphone 19, sur les deux supports 22.
 - **Briques open source :** `Refine.js` (`useTable`, `useForm`), déjà choisi.
 - **Où :** `apps/dashboard`.
-- **État :** liste des signalements **en lecture seule** dans le dashboard (Refine v5 : filtres gravité, catégorie, statut, pagination, rafraîchissement 30 s, lien vers l'observateur), via `/api/admin/signalements` ([ADR-0013](../decisions/0013-api-administration-et-comptes.md)). Reste : fiche détail, actions valider / rejeter / demander un complément.
+- **État :** dans le dashboard ([ADR-0013](../decisions/0013-api-administration-et-comptes.md)) : liste filtrable (gravité, catégorie, statut, rafraîchie toutes les 30 s), **fiche détail** (description, lieu et lien carte, heure, source, confiance, questions des extensions, observateur) et **décision** vérifié / rejeté (motif obligatoire) / remis à vérifier, avec note interne. Historique en ajout seulement (`infra/postgres/06-moderation.sql`, table `decisions_signalement`) et journal (issue #26). Reste : « complément demandé » (la PWA ne reçoit pas encore de messages), prise en charge par un modérateur, photos (M2).
 
 **Premières tâches**
 
-- [ ] Vue `/reports` avec filtres pending/verified/rejected
+- [x] Vue `/signalements` avec filtres pending/verified/rejected, fiche détail et décisions tracées
 - [ ] Affichage mobile
 - [ ] Rafraîchissement automatique
 
