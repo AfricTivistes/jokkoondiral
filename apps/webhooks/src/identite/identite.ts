@@ -135,6 +135,27 @@ export class Identite {
     return true;
   }
 
+  /** Réactive un observateur désactivé (ses téléphones non révoqués refonctionnent). `expire_le` : nouvelle fin de validité. */
+  async reactiver(code: string, expire_le?: string | null): Promise<Observateur | null> {
+    const gestion = this.registre.gestion;
+    if (!gestion) throw new Error('Réactivation possible seulement avec le registre PostgreSQL');
+    const o = await this.registre.observateurParCode(code);
+    if (!o) return null;
+    await gestion.reactiverObservateur(o.id, expire_le);
+    this.cache.clear();
+    return this.registre.observateurParId(o.id);
+  }
+
+  /** Révoque un seul téléphone (perdu, saisi) : effet immédiat. Renvoie le pseudonyme de son observateur. */
+  async revoquerAppareil(id: string): Promise<string | null> {
+    const gestion = this.registre.gestion;
+    if (!gestion) throw new Error('Révocation possible seulement avec le registre PostgreSQL');
+    const observateurId = await gestion.revoquerAppareil(id, this.iso);
+    if (!observateurId) return null;
+    this.cache.clear();
+    return (await this.registre.observateurParId(observateurId))?.code ?? null;
+  }
+
   /**
    * Webhook NocoDB « après mise à jour » sur la table observateurs : génère un lien pour chaque ligne
    * où « generer_lien » est cochée. Accepte aussi { "code": "OBS-XXXX" }.

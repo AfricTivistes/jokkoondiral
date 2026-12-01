@@ -1,0 +1,333 @@
+// API d'administration du dashboard (outils R5, S1, M1) — montée sur /api/admin.
+//
+// Accès : comptes de la coordination (table comptes), session par cookie httpOnly SameSite=Strict.
+// Le dashboard est servi sur la même origine (relais /webhooks/* de Netlify ou du proxy Vite) :
+// aucun jeton dans le navigateur, pas de CORS. Toute requête d'écriture doit porter
+// « X-Requested-With: jokkoondiral » (protection supplémentaire contre les requêtes intersites).
+//
+// Requiert PostgreSQL (STOCKAGE_SIGNALEMENTS ou REGISTRE_OBSERVATEURS=postgres). La gestion des
+// observateurs requiert le registre PostgreSQL ; avec NocoDB, elle se fait dans NocoDB (réponse 501).
+//
+// Premier compte : pnpm comptes ajouter <email> --role admin, ou, sur une base injoignable
+// de l'extérieur (Render…), JK_ADMIN_EMAIL + JK_ADMIN_MOT_DE_PASSE(_FILE) créent le compte
+// au démarrage si aucun n'existe (à retirer ensuite).
+
+import express, { Router, type NextFunction, type Request, type Response } from 'express';
+import type { Stockage } from '../stockage';
+import { lireSecret } from '../stockage/securite';
+import type { StatutObservateur } from '../stockage/types';
+import { Comptes, DUREE_SESSION_MS, type Compte } from './comptes';
+
+const COOKIE = 'jk_session';
+const ENTETE_CSRF = 'jokkoondiral';
+const ESSAIS_MAX = 5;
+const FENETRE_ESSAIS_MS = 15 * 60 * 1000;
+const STATUTS: StatutObservateur[] = ['actif', 'desactive', 'expire'];
+const FORMAT_CODE = /^OBS-[0-9A-Z]{4,12}$/;
+const FORMAT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+type ReqAuth = Request & { compte?: Compte };
+
+export interface OptionsAdmin {
+  maintenant?: () => number;
+  journal?: (m: string) => void;
+}
+
+function lireCookie(req: Request, nom: string): string | undefined {
+  for (const morceau of (req.get('Cookie') || '').split(';')) {
+    const [k, ...v] = morceau.trim().split('=');
+    if (k === nom) return v.join('=');
+  }
+  return undefined;
+}
+
+type Gestionnaire = (req: ReqAuth, res: Response, next: NextFunction) => unknown;
+/** Express 4 ne transmet pas les erreurs des fonctions async : on les renvoie au gestionnaire d'erreurs. */
+const enveloppe = (g: Gestionnaire) => (req: Request, res: Response, next: NextFunction) => {
+  Promise.resolve(g(req as ReqAuth, res, next)).catch(next);
+};
+
+const entier = (v: unknown, defaut: number, max: number) => {
+  const n = Number.parseInt(String(v ?? ''), 10);
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : defaut;
+};
+const texte = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
+const dateValide = (v: unknown) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+
+/** Crée le premier compte depuis l'environnement si la table est vide. */
+export async function amorcerCompte(comptes: Comptes, env: NodeJS.ProcessEnv): Promise<string | null> {
+  const email = env.JK_ADMIN_EMAIL;
+  const mdp = lireSecret(env, 'JK_ADMIN_MOT_DE_PASSE');
+  if (!email || !mdp || (await comptes.nombre()) > 0) return null;
+  await comptes.creer(email, mdp, 'admin');
+  return email;
+}
+
+export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = process.env, o: OptionsAdmin = {}): Promise<Router> {
+  const routeur = Router();
+  const maintenant = o.maintenant ?? Date.now;
+  const journal = o.journal ?? console.log;
+  const repondre = (res: Response, status: number, corps: unknown) => res.status(status).set('Cache-Control', 'no-store').json(corps);
+
+  if (!stockage.base) {
+    journal('ℹ️  Dashboard : API d\'administration désactivée (aucune base PostgreSQL configurée)');
+    routeur.use((_req, res) => repondre(res, 503, { ok: false, erreur: 'admin_sans_postgres' }));
+    return routeur;
+  }
+  const db = stockage.base;
+  const comptes = new Comptes(db, maintenant);
+  const amorce = await amorcerCompte(comptes, env);
+  if (amorce) journal(`👤 Dashboard : premier compte créé (${amorce}). Retirer JK_ADMIN_MOT_DE_PASSE de l'environnement.`);
+
+  const registre = stockage.registre;
+  const gestion = registre?.gestion ?? null;
+  const identite = stockage.identite;
+
+  // Essais de connexion : par e-mail et par adresse (mémoire du processus).
+  const essais = new Map<string, { n: number; debut: number }>();
+  const bloque = (cle: string) => {
+    const e = essais.get(cle);
+    return Boolean(e && maintenant() - e.debut < FENETRE_ESSAIS_MS && e.n >= ESSAIS_MAX);
+  };
+  const echec = (cle: string) => {
+    const e = essais.get(cle);
+    if (!e || maintenant() - e.debut >= FENETRE_ESSAIS_MS) essais.set(cle, { n: 1, debut: maintenant() });
+    else e.n++;
+  };
+
+  const ecrireCookie = (res: Response, valeur: string, maxAgeS: number) =>
+    res.set('Set-Cookie', `${COOKIE}=${valeur}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAgeS}`);
+
+  const get = (chemin: string, ...g: Gestionnaire[]) => routeur.get(chemin, ...g.map(enveloppe));
+  const post = (chemin: string, ...g: Gestionnaire[]) => routeur.post(chemin, ...g.map(enveloppe));
+
+  routeur.use(express.json({ limit: '16kb' }));
+
+  // Requêtes d'écriture : en-tête obligatoire (un formulaire d'un autre site ne peut pas l'ajouter).
+  routeur.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.get('X-Requested-With') !== ENTETE_CSRF) return repondre(res, 403, { ok: false, erreur: 'entete_manquant' });
+    next();
+  });
+
+  post('/connexion', async (req, res) => {
+    const email = String(req.body?.email ?? '').trim().toLowerCase().slice(0, 255);
+    const cleEmail = `e:${email}`;
+    const cleIp = `ip:${req.ip}`;
+    if (bloque(cleEmail) || bloque(cleIp)) return repondre(res, 429, { ok: false, erreur: 'trop_d_essais' });
+    const compte = await comptes.connecter(email, req.body?.mot_de_passe);
+    if (!compte) {
+      echec(cleEmail);
+      echec(cleIp);
+      await comptes.journaliser(null, 'connexion.echec', email.slice(0, 100) || null);
+      return repondre(res, 401, { ok: false, erreur: 'identifiants' });
+    }
+    essais.delete(cleEmail);
+    const s = await comptes.ouvrirSession(compte.id);
+    await comptes.journaliser(compte.id, 'connexion', null);
+    ecrireCookie(res, s.jeton, DUREE_SESSION_MS / 1000);
+    repondre(res, 200, { ok: true, compte: { email: compte.email, role: compte.role }, expire_le: s.expire_le });
+  });
+
+  // Tout ce qui suit exige une session valide.
+  routeur.use(enveloppe(async (req, res, next) => {
+    const compte = await comptes.session(lireCookie(req, COOKIE));
+    if (!compte) return repondre(res, 401, { ok: false, erreur: 'session' });
+    req.compte = compte;
+    next();
+  }));
+
+  post('/deconnexion', async (req, res) => {
+    await comptes.fermerSession(lireCookie(req, COOKIE));
+    ecrireCookie(res, '', 0);
+    repondre(res, 200, { ok: true });
+  });
+
+  get('/moi', (req, res) => {
+    repondre(res, 200, { email: req.compte!.email, role: req.compte!.role });
+  });
+
+  get('/sante', async (_req, res) => {
+    const depots = await stockage.sante();
+    repondre(res, 200, {
+      ok: depots.every((d) => d.ok),
+      identification: identite.mode,
+      registre: registre?.nom ?? null,
+      gestion_observateurs: Boolean(gestion),
+      depots,
+    });
+  });
+
+  get('/resume', async (_req, res) => {
+    const iso = new Date(maintenant()).toISOString();
+    const veille = new Date(maintenant() - 24 * 3600 * 1000).toISOString();
+    const s = await db.query<{ total: string; jour: string }>('SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE created_at > $1) AS jour FROM base_reports', [veille]);
+    let observateurs = null;
+    if (gestion) {
+      const r = await db.query<{ actifs: string; telephones: string }>(
+        `SELECT (SELECT COUNT(*) FROM observateurs WHERE actif AND (expire_le IS NULL OR expire_le > $1)) AS actifs,
+                (SELECT COUNT(*) FROM appareils a JOIN observateurs o ON o.id = a.observateur_id
+                  WHERE a.revoque_le IS NULL AND o.actif AND (o.expire_le IS NULL OR o.expire_le > $1)) AS telephones`,
+        [iso],
+      );
+      observateurs = { actifs: Number(r.rows[0].actifs), telephones_actifs: Number(r.rows[0].telephones) };
+    }
+    repondre(res, 200, { signalements: { total: Number(s.rows[0].total), dernieres_24h: Number(s.rows[0].jour) }, observateurs });
+  });
+
+  get('/journal', async (req, res) => {
+    repondre(res, 200, { data: await comptes.journal(entier(req.query.limite, 20, 200)) });
+  });
+
+  // ── Signalements (lecture seule) ───────────────────────────
+  get('/signalements', async (req, res) => {
+    const page = entier(req.query.page, 1, 100000);
+    const parPage = entier(req.query.par_page, 20, 100);
+    const params: unknown[] = [];
+    const conditions: string[] = [];
+    for (const col of ['gravite', 'categorie', 'status'] as const) {
+      const v = texte(req.query[col], 50);
+      if (v) {
+        params.push(v);
+        conditions.push(`r.${col} = $${params.length}`);
+      }
+    }
+    const ou = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    params.push(parPage, (page - 1) * parPage);
+    const { rows } = await db.query(
+      `SELECT r.id, r.numero_suivi, r.created_at, r.heure_declaree, r.categorie, r.gravite, r.status, r.source,
+              r.lieu_texte, r.code_collecteur, r.pieces_attendues, o.bureau_vote, COUNT(*) OVER () AS total
+         FROM base_reports r LEFT JOIN observateurs o ON o.code = r.code_collecteur
+         ${ou}
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params,
+    ).catch(async (e) => {
+      // Sans registre PostgreSQL, la table observateurs peut manquer : lecture sans le bureau.
+      if (!/observateurs/.test((e as Error).message)) throw e;
+      return db.query(
+        `SELECT r.id, r.numero_suivi, r.created_at, r.heure_declaree, r.categorie, r.gravite, r.status, r.source,
+                r.lieu_texte, r.code_collecteur, r.pieces_attendues, NULL AS bureau_vote, COUNT(*) OVER () AS total
+           FROM base_reports r ${ou} ORDER BY r.created_at DESC, r.id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+        params,
+      );
+    });
+    const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
+    repondre(res, 200, {
+      total: rows.length ? Number(rows[0].total) : 0,
+      data: rows.map((r) => ({
+        id: Number(r.id),
+        numero_suivi: r.numero_suivi ?? null,
+        recu_le: iso(r.created_at),
+        heure_declaree: iso(r.heure_declaree),
+        categorie: r.categorie ?? null,
+        gravite: r.gravite ?? null,
+        statut: r.status ?? null,
+        source: r.source ?? null,
+        lieu: r.lieu_texte ?? null,
+        observateur: r.code_collecteur ?? null,
+        bureau_vote: r.bureau_vote ?? null,
+        photos: Number(r.pieces_attendues ?? 0),
+      })),
+    });
+  });
+
+  // ── Observateurs (registre PostgreSQL) ─────────────────────
+  const avecGestion: Gestionnaire = (_req, res, next) => {
+    if (identite.mode !== 'appareils' || !registre || !gestion) {
+      return repondre(res, 501, { ok: false, erreur: 'registre_non_gere', detail: identite.mode !== 'appareils' ? 'IDENTIFICATION=codes : pas de registre' : 'Registre NocoDB : gérer les observateurs dans NocoDB' });
+    }
+    next();
+  };
+  const trace = (req: ReqAuth, action: string, cible: string | null) => comptes.journaliser(req.compte!.id, action, cible);
+  const parCode = async (req: Request, res: Response) => {
+    const code = String(req.params.code || '').toUpperCase();
+    const obs = FORMAT_CODE.test(code) ? await registre!.observateurParCode(code) : null;
+    if (!obs) repondre(res, 404, { ok: false, erreur: 'observateur_inconnu' });
+    return obs;
+  };
+
+  get('/observateurs', avecGestion, async (req, res) => {
+    const statut = STATUTS.includes(req.query.statut as StatutObservateur) ? (req.query.statut as StatutObservateur) : undefined;
+    repondre(res, 200, await gestion!.listerObservateurs({
+      page: entier(req.query.page, 1, 100000),
+      parPage: entier(req.query.par_page, 20, 100),
+      recherche: texte(req.query.q, 100),
+      statut,
+      maintenant: new Date(maintenant()).toISOString(),
+    }));
+  });
+
+  post('/observateurs', avecGestion, async (req, res) => {
+    const b = req.body ?? {};
+    if (b.expire_le !== undefined && b.expire_le !== null && b.expire_le !== '' && !dateValide(b.expire_le)) return repondre(res, 400, { ok: false, erreur: 'expire_le' });
+    const r = await identite.creerObservateur({
+      bureau_vote: texte(b.bureau_vote, 100),
+      expire_le: dateValide(b.expire_le) ? new Date(b.expire_le).toISOString() : undefined,
+      telephone: texte(b.telephone, 30),
+    });
+    await trace(req, 'observateur.creer', r.observateur.code);
+    repondre(res, 201, { ok: true, code: r.observateur.code, bureau_vote: r.observateur.bureau_vote ?? null, lien: r.lien, lien_expire_le: r.expire_le });
+  });
+
+  get('/observateurs/:code', avecGestion, async (req, res) => {
+    const obs = await parCode(req, res);
+    if (!obs) return;
+    const appareils = await gestion!.appareilsDe(obs.id);
+    repondre(res, 200, {
+      code: obs.code,
+      bureau_vote: obs.bureau_vote ?? null,
+      actif: obs.actif,
+      expire_le: obs.expire_le ?? null,
+      expire: Boolean(obs.expire_le && Date.parse(obs.expire_le) <= maintenant()),
+      telephone_enregistre: Boolean(obs.telephone_chiffre),
+      // Lien en attente (non utilisé) : la coordination peut réafficher le QR.
+      lien_activation: obs.lien_activation ?? null,
+      appareils: appareils.map((a) => ({ id: a.id, cree_le: a.cree_le, dernier_usage: a.dernier_usage ?? null, revoque_le: a.revoque_le ?? null })),
+    });
+  });
+
+  post('/observateurs/:code/lien', avecGestion, async (req, res) => {
+    const obs = await parCode(req, res);
+    if (!obs) return;
+    if (!obs.actif) return repondre(res, 409, { ok: false, erreur: 'observateur_desactive' });
+    if (obs.expire_le && Date.parse(obs.expire_le) <= maintenant()) return repondre(res, 409, { ok: false, erreur: 'observateur_expire' });
+    const r = await identite.creerLien(obs);
+    await trace(req, 'observateur.lien', obs.code);
+    repondre(res, 201, { ok: true, code: obs.code, lien: r.lien, lien_expire_le: r.expire_le });
+  });
+
+  post('/observateurs/:code/desactiver', avecGestion, async (req, res) => {
+    const obs = await parCode(req, res);
+    if (!obs) return;
+    await identite.desactiver(obs.code);
+    await trace(req, 'observateur.desactiver', obs.code);
+    repondre(res, 200, { ok: true, code: obs.code, actif: false });
+  });
+
+  post('/observateurs/:code/reactiver', avecGestion, async (req, res) => {
+    const obs = await parCode(req, res);
+    if (!obs) return;
+    const e = req.body?.expire_le;
+    if (e !== undefined && e !== null && !dateValide(e)) return repondre(res, 400, { ok: false, erreur: 'expire_le' });
+    const apres = await identite.reactiver(obs.code, e === undefined ? undefined : e === null ? null : new Date(e).toISOString());
+    await trace(req, 'observateur.reactiver', obs.code);
+    repondre(res, 200, { ok: true, code: obs.code, actif: true, expire_le: apres?.expire_le ?? null });
+  });
+
+  post('/appareils/:id/revoquer', avecGestion, async (req, res) => {
+    const id = String(req.params.id || '');
+    const code = FORMAT_UUID.test(id) ? await identite.revoquerAppareil(id) : null;
+    if (!code) return repondre(res, 404, { ok: false, erreur: 'appareil_inconnu_ou_revoque' });
+    await trace(req, 'appareil.revoquer', `${code} ${id.slice(0, 8)}`);
+    repondre(res, 200, { ok: true, code, appareil_id: id });
+  });
+
+  routeur.use((_req, res) => repondre(res, 404, { ok: false, erreur: 'route_inconnue' }));
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  routeur.use((e: Error, _req: Request, res: Response, _next: NextFunction) => {
+    journal(`❌ Admin : ${e.message}`);
+    repondre(res, 500, { ok: false, erreur: 'serveur' });
+  });
+
+  return routeur;
+}

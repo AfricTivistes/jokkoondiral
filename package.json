@@ -16,6 +16,7 @@
     "build": "pnpm -r --if-present build",
     "seed": "node scripts/seed.js",
     "observateurs": "pnpm --silent --filter webhooks observateurs --",
+    "comptes": "pnpm --silent --filter webhooks comptes --",
     "typecheck": "pnpm -r --if-present typecheck",
     "clean": "rm -rf node_modules apps/*/node_modules packages/*/node_modules",
     "github:labels": "bash scripts/github/labels.sh",
