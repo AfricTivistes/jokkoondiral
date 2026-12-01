@@ -20,7 +20,10 @@ import { Comptes, DUREE_SESSION_MS, type Compte } from './comptes';
 
 const COOKIE = 'jk_session';
 const ENTETE_CSRF = 'jokkoondiral';
+// Par compte : 5 échecs / 15 min. Par adresse : frein large seulement, car derrière un relais
+// (Netlify, reverse proxy) toute la coordination peut partager la même adresse vue du serveur.
 const ESSAIS_MAX = 5;
+const ESSAIS_MAX_ADRESSE = 50;
 const FENETRE_ESSAIS_MS = 15 * 60 * 1000;
 const STATUTS: StatutObservateur[] = ['actif', 'desactive', 'expire'];
 const FORMAT_CODE = /^OBS-[0-9A-Z]{4,12}$/;
@@ -85,9 +88,9 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
 
   // Essais de connexion : par e-mail et par adresse (mémoire du processus).
   const essais = new Map<string, { n: number; debut: number }>();
-  const bloque = (cle: string) => {
+  const bloque = (cle: string, max: number) => {
     const e = essais.get(cle);
-    return Boolean(e && maintenant() - e.debut < FENETRE_ESSAIS_MS && e.n >= ESSAIS_MAX);
+    return Boolean(e && maintenant() - e.debut < FENETRE_ESSAIS_MS && e.n >= max);
   };
   const echec = (cle: string) => {
     const e = essais.get(cle);
@@ -113,7 +116,7 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     const email = String(req.body?.email ?? '').trim().toLowerCase().slice(0, 255);
     const cleEmail = `e:${email}`;
     const cleIp = `ip:${req.ip}`;
-    if (bloque(cleEmail) || bloque(cleIp)) return repondre(res, 429, { ok: false, erreur: 'trop_d_essais' });
+    if (bloque(cleEmail, ESSAIS_MAX) || bloque(cleIp, ESSAIS_MAX_ADRESSE)) return repondre(res, 429, { ok: false, erreur: 'trop_d_essais' });
     const compte = await comptes.connecter(email, req.body?.mot_de_passe);
     if (!compte) {
       echec(cleEmail);
