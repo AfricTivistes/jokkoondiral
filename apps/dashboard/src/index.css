@@ -1,17 +1,142 @@
-/* Styles de base du dashboard – Jokkoondiral */
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+/* Dashboard Jokkoondiral — charte graphique (5 verts, Helvetica). */
+:root {
+  --vert-nuit: #1b5e40;
+  --vert-moyen: #2e7d52;
+  --vert-vif: #3daa77;
+  --vert-pale: #e8f5ee;
+  --noir-savane: #0d2218;
+  --fond: #f6faf7;
+  --surface: #ffffff;
+  --texte: #0d2218;
+  --texte-doux: #4b5f55;
+  --bordure: #d5e6dc;
+  --alerte: #a15c00;
+  --alerte-fond: #fff3df;
+  --danger: #b3261e;
+  --danger-fond: #fdecea;
+  --rayon: 10px;
+  color-scheme: light;
 }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  background-color: #f5f5f5;
-  color: #1a1a1a;
+  font-family: Helvetica, 'Helvetica Neue', Arial, sans-serif;
+  background: var(--fond);
+  color: var(--texte);
   line-height: 1.5;
+  font-size: 15px;
+}
+#root { min-height: 100vh; }
+a { color: var(--vert-nuit); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
+h1 { font-size: 1.5rem; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+h2 { font-size: 1.05rem; margin-bottom: 0.75rem; border-left: 4px solid var(--vert-vif); padding-left: 0.5rem; }
+button, input, select { font: inherit; }
+
+/* ── Barre et navigation ─────────────────────────────── */
+.barre {
+  display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;
+  background: var(--vert-nuit); color: #fff; padding: 0.6rem 1.25rem;
+}
+.marque { display: flex; align-items: center; gap: 0.6rem; color: #fff; text-decoration: none; font-size: 1.1rem; }
+.marque small { font-size: 0.75rem; opacity: 0.8; margin-left: 0.25rem; }
+.pastille { background: var(--vert-pale); border-radius: 8px; padding: 3px 6px; display: inline-flex; }
+.menu { display: flex; gap: 0.25rem; flex: 1; }
+.menu a { color: #fff; text-decoration: none; padding: 0.4rem 0.8rem; border-radius: 6px; opacity: 0.85; }
+.menu a:hover { background: rgba(255, 255, 255, 0.1); opacity: 1; }
+.menu a.active { background: var(--vert-vif); opacity: 1; }
+.compte { display: flex; align-items: center; gap: 0.75rem; font-size: 0.9rem; margin-left: auto; }
+.compte .btn-discret { color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+
+.contenu { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; display: flex; flex-direction: column; gap: 1.25rem; }
+.titre-page { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+
+/* ── Blocs ───────────────────────────────────────────── */
+.carte { background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 1.25rem; }
+.deux-colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem; }
+.chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }
+.chiffre { display: flex; flex-direction: column; text-decoration: none; color: var(--texte-doux); }
+.chiffre .valeur { font-size: 2rem; font-weight: 700; color: var(--vert-nuit); }
+a.chiffre:hover { border-color: var(--vert-vif); }
+.liste-simple { list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
+.liste-simple li { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.liste-simple li.revoque { color: var(--texte-doux); }
+.infos { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1rem; margin-bottom: 1rem; }
+.infos dt { color: var(--texte-doux); }
+.aide { color: var(--texte-doux); font-size: 0.85rem; }
+.etat { color: var(--texte-doux); padding: 1rem 0; }
+.etat-erreur { color: var(--danger); background: var(--danger-fond); padding: 0.6rem 0.8rem; border-radius: 6px; }
+
+/* ── Boutons, champs, badges ─────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; text-decoration: none;
+  border: 1px solid var(--vert-moyen); color: var(--vert-nuit); background: var(--surface);
+  padding: 0.45rem 0.9rem; border-radius: 8px; font-weight: 600; font-size: 0.9rem;
+}
+.btn:hover { background: var(--vert-pale); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-principal { background: var(--vert-vif); border-color: var(--vert-vif); color: #fff; }
+.btn-principal:hover { background: var(--vert-moyen); }
+.btn-discret { border-color: var(--bordure); background: transparent; font-weight: 400; }
+.btn-danger { border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover { background: var(--danger-fond); }
+.btn-petit { padding: 0.15rem 0.5rem; font-size: 0.8rem; margin-left: auto; }
+.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+
+input, select {
+  border: 1px solid var(--bordure); border-radius: 8px; padding: 0.5rem 0.7rem; background: var(--surface); color: var(--texte);
+}
+input:focus, select:focus, .btn:focus-visible, a:focus-visible { outline: 3px solid var(--vert-vif); outline-offset: 1px; }
+label { display: flex; flex-direction: column; gap: 0.3rem; font-weight: 600; font-size: 0.9rem; }
+.formulaire, .connexion { display: flex; flex-direction: column; gap: 1rem; max-width: 520px; }
+.ligne { display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; margin-top: 1rem; }
+.filtres { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.filtres input { flex: 1; min-width: 200px; }
+
+.badge { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.badge-ok { background: var(--vert-pale); color: var(--vert-nuit); }
+.badge-alerte { background: var(--alerte-fond); color: var(--alerte); }
+.badge-danger { background: var(--danger-fond); color: var(--danger); }
+.badge-neutre { background: #eef1ef; color: var(--texte-doux); }
+
+/* ── Tableaux (cartes empilées sur téléphone) ────────── */
+.tableau { background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon); overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--texte-doux); background: var(--vert-pale); }
+th, td { padding: 0.65rem 0.9rem; border-bottom: 1px solid var(--bordure); vertical-align: top; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: #fafdfb; }
+.pagination { display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: var(--texte-doux); font-size: 0.9rem; }
+
+/* ── QR ──────────────────────────────────────────────── */
+.qr { display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap; }
+.qr-image { width: 220px; height: 220px; flex-shrink: 0; }
+.qr-image svg { width: 100%; height: 100%; }
+.qr-texte { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 0.5rem; }
+.qr-code { font-size: 1.6rem; font-weight: 700; font-family: ui-monospace, Menlo, monospace; color: var(--vert-nuit); }
+.lien { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 0.8rem; }
+
+/* ── Connexion ───────────────────────────────────────── */
+.page-connexion { min-height: 100vh; display: grid; place-items: center; padding: 1rem; background: var(--vert-pale); }
+.connexion { width: 100%; max-width: 380px; }
+.connexion .logo { height: 56px; align-self: center; }
+.connexion h1 { justify-content: center; font-size: 1.2rem; color: var(--vert-nuit); }
+
+@media (max-width: 720px) {
+  .barre { gap: 0.6rem; }
+  .menu { order: 3; flex-basis: 100%; overflow-x: auto; }
+  .compte span { display: none; }
+  thead { display: none; }
+  table, tbody, tr, td { display: block; }
+  tr { border-bottom: 1px solid var(--bordure); padding: 0.5rem 0; }
+  td { border: none; padding: 0.2rem 0.9rem; }
+  td::before { content: attr(data-titre) ' · '; color: var(--texte-doux); font-size: 0.8rem; }
+  .pagination { flex-direction: column; }
 }
 
-#root {
-  min-height: 100vh;
+@media print {
+  body { background: #fff; }
+  .barre, .non-imprimable, .titre-page, .contenu > *:not(.imprimable) { display: none !important; }
+  .carte.imprimable { border: 2px dashed var(--vert-moyen); break-inside: avoid; }
 }

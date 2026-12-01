@@ -1,50 +1,60 @@
-import { Refine } from "@refinedev/core";
-import routerBindings from "@refinedev/react-router-v6";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+// Dashboard de la coordination (outils R5, S1, M1) — version lite.
+// Refine v5 headless : données et session via l'API d'administration de apps/webhooks.
 
-import { noCodBDataProvider } from "./providers/dataProvider.nocodb";
-import { resources } from "../refine.config";
+import { Authenticated, Refine } from '@refinedev/core';
+import routerProvider, { CatchAllNavigate } from '@refinedev/react-router';
+import { BrowserRouter, Route, Routes } from 'react-router';
+import { Layout } from './components/Layout';
+import { Accueil } from './features/accueil/Accueil';
+import { Connexion } from './features/connexion/Connexion';
+import { CreerObservateur } from './features/observateurs/Creer';
+import { FicheObservateur } from './features/observateurs/Fiche';
+import { ListeObservateurs } from './features/observateurs/Liste';
+import { ListeSignalements } from './features/signalements/Liste';
+import { authProvider } from './providers/authProvider';
+import { dataProvider } from './providers/dataProvider';
 
-function App() {
+const resources = [
+  { name: 'observateurs', list: '/observateurs', create: '/observateurs/nouveau', show: '/observateurs/:id', meta: { label: 'Observateurs' } },
+  { name: 'signalements', list: '/signalements', meta: { label: 'Signalements' } },
+];
+
+export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
       <Refine
-        routerProvider={routerBindings}
-        dataProvider={noCodBDataProvider}
+        routerProvider={routerProvider}
+        dataProvider={dataProvider}
+        authProvider={authProvider}
         resources={resources}
+        options={{
+          // Aucune donnée envoyée à des tiers depuis l'outil de la coordination.
+          disableTelemetry: true,
+          syncWithLocation: true,
+          reactQuery: { clientConfig: { defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } } },
+        }}
       >
         <Routes>
-          {/* Page d'accueil du dashboard */}
           <Route
-            path="/"
             element={
-              <div style={{ padding: "2rem" }}>
-                <h1>🛡️ Jokkoondiral – Africa ElectionLab</h1>
-                <p>Le dashboard est en cours de construction.</p>
-                <p>
-                  Consulte <code>SKILLS_MAP.md</code> pour trouver comment
-                  contribuer !
-                </p>
-              </div>
+              <Authenticated key="prive" fallback={<CatchAllNavigate to="/connexion" />}>
+                <Layout />
+              </Authenticated>
             }
-          />
-          {/* Liste des signalements – À enrichir lors du hackathon */}
-          <Route
-            path="/reports"
-            element={
-              <div style={{ padding: "2rem" }}>
-                <h2>📋 Liste des signalements</h2>
-                <p>
-                  TODO : Implémenter la liste avec <code>useTable</code> de
-                  Refine.js
-                </p>
-              </div>
-            }
-          />
+          >
+            <Route index element={<Accueil />} />
+            <Route path="/observateurs">
+              <Route index element={<ListeObservateurs />} />
+              <Route path="nouveau" element={<CreerObservateur />} />
+              <Route path=":id" element={<FicheObservateur />} />
+            </Route>
+            <Route path="/signalements" element={<ListeSignalements />} />
+            <Route path="*" element={<p className="etat">Page introuvable.</p>} />
+          </Route>
+          {/* Hors <Authenticated> : un échec de connexion ne doit pas démonter le formulaire. */}
+          <Route path="/connexion" element={<Connexion />} />
         </Routes>
       </Refine>
     </BrowserRouter>
   );
 }
-
-export default App;

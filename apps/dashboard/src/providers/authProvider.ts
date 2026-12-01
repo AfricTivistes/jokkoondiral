@@ -1,95 +1,42 @@
-// =============================================================
-// Auth Provider – Jokkoondiral Dashboard
-// =============================================================
-// Gère l'authentification des modérateurs et fact-checkers.
-// S'appuie sur le système d'authentification intégré de NocoDB.
-//
-// TODO (pour les contributeurs) : Implémenter la connexion réelle
-// via l'API NocoDB : POST /api/v1/auth/user/signin
-// Documentation : https://docs.nocodb.com/developer-resources/rest-apis/#authentication
-// =============================================================
+// Connexion des comptes de la coordination (outil S1) : l'API pose un cookie de session httpOnly.
+// Le navigateur ne voit ni ne stocke aucun jeton.
 
-import type { AuthProvider } from '@refinedev/core';
+import type { AuthProvider, HttpError } from '@refinedev/core';
+import { appeler } from '../lib/api';
 
-const NOCODB_API_URL =
-  import.meta.env.VITE_NOCODB_URL || 'http://localhost:8080';
+export interface Identite {
+  email: string;
+  role: 'admin' | 'coordinateur';
+}
 
 export const authProvider: AuthProvider = {
-  // Connexion avec email + mot de passe (via NocoDB)
-  login: async ({ email, password }) => {
+  login: async ({ email, mot_de_passe }: { email: string; mot_de_passe: string }) => {
     try {
-      const response = await fetch(
-        `${NOCODB_API_URL}/api/v1/auth/user/signin`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
-        }
-      );
-
-      if (response.ok) {
-        const data = await response.json();
-        // Stocker le token JWT pour les requêtes suivantes
-        localStorage.setItem('nocodb_token', data.token);
-        return { success: true, redirectTo: '/' };
-      }
-
-      return {
-        success: false,
-        error: {
-          name: 'Erreur de connexion',
-          message: 'Email ou mot de passe incorrect.',
-        },
-      };
-    } catch {
-      return {
-        success: false,
-        error: {
-          name: 'Erreur réseau',
-          message: 'Impossible de contacter le serveur.',
-        },
-      };
+      await appeler('/connexion', { body: { email, mot_de_passe } });
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: { name: 'Connexion refusée', message: (e as HttpError).message } };
     }
   },
 
-  // Déconnexion
   logout: async () => {
-    localStorage.removeItem('nocodb_token');
-    return { success: true, redirectTo: '/login' };
+    await appeler('/deconnexion', { body: {} }).catch(() => {});
+    return { success: true, redirectTo: '/connexion' };
   },
 
-  // Vérifier si l'utilisateur est connecté
   check: async () => {
-    const token = localStorage.getItem('nocodb_token');
-    if (token) {
-      return { authenticated: true };
-    }
-    return { authenticated: false, redirectTo: '/login' };
-  },
-
-  // Récupérer les informations de l'utilisateur connecté
-  getIdentity: async () => {
-    const token = localStorage.getItem('nocodb_token');
-    if (!token) return null;
-
     try {
-      const response = await fetch(`${NOCODB_API_URL}/api/v1/auth/user/me`, {
-        headers: { 'xc-auth': token },
-      });
-      if (response.ok) {
-        return await response.json();
-      }
+      await appeler('/moi');
+      return { authenticated: true };
     } catch {
-      return null;
+      return { authenticated: false, redirectTo: '/connexion', logout: true };
     }
-    return null;
   },
 
-  // Gestion des erreurs 401/403
-  onError: async (error) => {
-    if (error.status === 401 || error.status === 403) {
-      return { logout: true, redirectTo: '/login' };
-    }
+  getIdentity: async () => appeler<Identite>('/moi').catch(() => null),
+
+  onError: async (error: HttpError) => {
+    if (error?.statusCode === 401) return { logout: true, redirectTo: '/connexion', error };
     return { error };
   },
 };

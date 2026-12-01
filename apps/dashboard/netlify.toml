@@ -1,0 +1,35 @@
+# =============================================================
+# Netlify – Dashboard de la coordination (apps/dashboard)
+# =============================================================
+# Site Netlify distinct de la PWA : « Base directory » = apps/dashboard.
+# Le dashboard appelle /webhooks/api/admin sur sa propre adresse : Netlify relaie
+# vers le serveur de réception, donc même origine, cookie de session httpOnly,
+# aucun secret côté navigateur.
+# =============================================================
+
+[build]
+  command = "pnpm install --frozen-lockfile --filter dashboard... && pnpm build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Serveur de réception : instance de TEST sur Render (à remplacer pour un déploiement réel).
+[[redirects]]
+  from = "/webhooks/*"
+  to = "https://jokkoondiral-webhooks-test.onrender.com/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex, nofollow"

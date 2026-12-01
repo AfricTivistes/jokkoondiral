@@ -1,74 +1,69 @@
-# 🛡️ Dashboard Jokkoondiral (Refine.js + React)
+# 🛡️ Dashboard Jokkoondiral (Refine v5 + React)
 
-**Rôle :** C'est l'espace de travail sécurisé des observateurs, modérateurs et fact-checkers. Ils y qualifient les signalements remontés du terrain et gèrent la plateforme.
+**Rôle :** espace privé de la coordination. Version lite (issue #24) : gérer les observateurs et leurs téléphones, voir les signalements reçus, vérifier l'état du serveur.
 
-**Pourquoi Refine.js ?**
-C'est un framework basé sur React conçu pour les applications data-intensive (B2B, back-office). Il nous évite de recoder à la main toutes les logiques de CRUD, de pagination, de tri et d'authentification. Il se connecte nativement à l'API générée par NocoDB.
-
+**Architecture :** le dashboard n'a **aucun jeton** et ne parle à aucune base. Il appelle l'API d'administration de `apps/webhooks` (`/webhooks/api/admin/*`) **sur sa propre adresse** (relais Vite en développement, Netlify ou le reverse proxy en ligne). La session est un cookie `HttpOnly; Secure; SameSite=Strict` posé par le serveur. Décision : [ADR-0013](../../docs/decisions/0013-api-administration-et-comptes.md).
 
 ## 🧰 Outils hébergés
 
 | Code | Outil | Phase | État |
 |---|---|---|---|
-| [M1](../../docs/outils/verification.md#m1) | File de modération | MVP | squelette Refine, routes vides |
+| [R5](../../docs/outils/reception.md#r5) | Registre des observateurs | MVP | ✅ liste, création + QR, nouveau lien, désactiver, réactiver, révoquer un téléphone |
+| [S1](../../docs/outils/socles.md#s1) | Identité, rôles, double authentification | MVP | 🟡 comptes + journal ; reste rôles distincts et 2FA |
+| [M1](../../docs/outils/verification.md#m1) | File de modération | MVP | 🟡 liste en lecture seule ; reste fiche et décisions |
 | [D2](../../docs/outils/diffusion.md#d2) | Carte interne temps réel | MVP | à créer |
-| [S1](../../docs/outils/socles.md#s1) | Identité, rôles, double authentification | MVP | `authProvider` ébauché, non branché |
 | [C4](../../docs/outils/collecte.md#c4) | Saisie des appels par un opérateur | V1 | à créer |
 | [A1](../../docs/outils/analyse.md#a1) | Tableau de bord statistiques | V1 | à créer |
 | [M5](../../docs/outils/verification.md#m5) | Recoupement et doublons | V1 | à créer |
 | [M6](../../docs/outils/verification.md#m6) | Veille désinformation | V2 | à créer |
 
-> ⚠️ Aujourd'hui `VITE_NOCODB_API_TOKEN` envoie un jeton NocoDB complet au navigateur. Le retirer est la première tâche de S1 ([ADR-0002](../../docs/decisions/0002-couche-acces-donnees.md)).
+## 🚀 Démarrage
 
----
-
-## 🛠️ Comment ce projet a été initialisé
+Il faut PostgreSQL (`pnpm dev:infra`) et le serveur de réception avec un registre PostgreSQL (`IDENTIFICATION=appareils`, `JK_SECRET`, voir `.env.example`).
 
 ```bash
-# Depuis la racine du monorepo
-pnpm create refine-app@latest apps/dashboard
+# 1. Créer un compte (mot de passe saisi au clavier, 12 caractères au moins)
+pnpm comptes ajouter coordination@exemple.org --role admin
 
-# Options stratégiques :
-# Framework : React
-# Bundler : Vite
-# UI Framework : Headless (ou Tailwind CSS)
-# Data Provider : Simple REST API (pour NocoDB)
-# Auth Provider : Custom (JWT NocoDB)
+# 2. Lancer le serveur puis le dashboard
+pnpm dev:webhooks
+pnpm dev:dashboard          # http://localhost:5173
 ```
 
----
+Le relais de développement envoie `/webhooks/*` vers `http://localhost:3000` (autre adresse : `WEBHOOKS_URL=…`).
 
-## 🚀 Démarrage rapide
+Autres commandes : `pnpm comptes lister`, `pnpm comptes mot-de-passe <email>`, `pnpm comptes desactiver <email>` (ferment les sessions ouvertes).
 
-```bash
-# Depuis la racine du monorepo
-pnpm dev:dashboard
-```
+## 🌍 Mise en ligne
 
-Le dashboard est accessible sur `http://localhost:5173`.
+- **VPS (docker compose)** : servi sous `/dashboard/` ([`docker/Dockerfile.dashboard`](../../docker/Dockerfile.dashboard), `JK_BASE=/dashboard/`).
+- **Netlify** : site distinct, *Base directory* = `apps/dashboard`, configuration dans [`netlify.toml`](./netlify.toml). Pas à pas : [TESTER_EN_LIGNE.md](../../docs/TESTER_EN_LIGNE.md#4-bis-gérer-les-observateurs-depuis-le-dashboard).
+- **Premier compte sans accès à la base** : `JK_ADMIN_EMAIL` + `JK_ADMIN_MOT_DE_PASSE(_FILE)` côté serveur, puis retirer le mot de passe.
 
-**Prérequis :** L'infrastructure Docker doit tourner (`pnpm dev:infra`).
-
----
-
-## 🏗️ Structure attendue
+## 🏗️ Structure
 
 ```
 src/
-├── App.tsx          → Point d'entrée Refine (déclaration des ressources)
-├── providers/       → dataProvider (API NocoDB) + authProvider (JWT)
-├── features/        → Vues par métier (liste incidents, vue fact-checking)
-├── components/      → Composants UI réutilisables
-└── lib/             → Utilitaires (helpers, formatters)
+├── App.tsx                 → <Refine> : ressources, routes, garde d'authentification
+├── providers/
+│   ├── dataProvider.ts     → getList / getOne / create / custom sur /api/admin
+│   └── authProvider.ts     → connexion, session, déconnexion
+├── features/               → une page par écran (accueil, connexion, observateurs, signalements)
+├── components/             → Layout, QrLien (QR généré localement), petits composants
+└── lib/                    → appels HTTP, formats de date, libellés du protocole
 ```
 
-**Règle d'or :** Ne réinventez pas la roue. Utilisez les hooks de Refine (`useTable`, `useForm`, `useUpdate`) pour interagir avec l'API NocoDB. Refine gère la pagination, les états de chargement et les erreurs pour vous.
+**Règles :**
 
----
+- Hooks Refine pour les données (`useTable`, `useOne`, `useCreate`, `useCustomMutation`). En v5 : `useTable` renvoie `tableQuery` et `result`, `useOne` renvoie `query` et `result` ; pendant le chargement, `useCustom(...).result.data` vaut `{}`.
+- Aucune bibliothèque d'interface : CSS de la charte dans `src/index.css` (5 verts, Helvetica), utilisable sur téléphone.
+- Libellés des catégories et gravités lus dans `packages/protocole/protocoles/incident-electoral.json` : ne pas les recopier.
+- Une nouvelle ressource = une route dans `apps/webhooks/src/admin/routes.ts` (avec test) + une entrée dans `resources` + une page.
+- Jamais de nom ni de numéro d'observateur à l'écran ; télémétrie Refine désactivée.
 
-## 🎯 Premières issues
+## 🎯 Prochaines issues
 
-- `[M1]` Vue `/reports` avec filtres `pending` / `verified` / `rejected`, affichage mobile, rafraîchissement automatique
-- `[M1]` Adapter le fournisseur de données à l'API NocoDB (pagination, filtres) — `pnpm typecheck` échoue aujourd'hui sur `dataProvider.nocodb.ts`
-- `[S1]` Retirer le jeton côté navigateur, brancher la connexion, contrôle d'accès par rôle
-- `[D2]` Vue carte à côté de la file M1, couleur par gravité (M3)
+- `[M1]` Fiche signalement + décisions valider / rejeter / demander un complément (tracées)
+- `[S1]` Rôles modérateur et lecteur, gestion des comptes depuis l'écran, 2FA
+- `[R5]` QR imprimables en lot par bureau, import CSV depuis l'écran
+- `[D2]` Carte interne à côté de la liste des signalements
