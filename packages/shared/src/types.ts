@@ -25,15 +25,7 @@ export interface BaseReport {
   updatedAt: Date;
 }
 
-// Rôles utilisateurs dans le dashboard (à étendre selon le contexte)
-export type UserRole = 'admin' | 'moderator' | 'observer' | 'viewer';
-
-export interface User {
-  id: number;
-  email: string;
-  role: UserRole;
-  createdAt: Date;
-}
+// Comptes du dashboard : rôles et permissions dans ./roles.ts (ADR-0014).
 
 // Payload reçu par le serveur de webhooks depuis les canaux externes
 export interface WebhookPayload {

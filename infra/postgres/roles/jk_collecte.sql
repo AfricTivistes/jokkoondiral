@@ -42,3 +42,6 @@ GRANT USAGE ON SEQUENCE journal_admin_id_seq TO jk_collecte;
 GRANT UPDATE (status, updated_at) ON base_reports TO jk_collecte;
 GRANT SELECT, INSERT ON decisions_signalement TO jk_collecte;
 GRANT USAGE ON SEQUENCE decisions_signalement_id_seq TO jk_collecte;
+
+-- Rôles et comptes gérés depuis le dashboard (S1) : changer un rôle, imposer un nouveau mot de passe.
+GRANT UPDATE (role, doit_changer_mdp) ON comptes TO jk_collecte;

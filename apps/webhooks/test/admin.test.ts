@@ -5,7 +5,8 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
-import { Comptes, hacher, verifierMdp } from '../src/admin/comptes';
+import { Comptes, hacher, mdpTemporaire, verifierMdp } from '../src/admin/comptes';
+import { PERMISSIONS, ROLES } from '@jokkoondiral/shared';
 import { routeurAdmin } from '../src/admin/routes';
 import { configurerStockage } from '../src/stockage';
 import { basePostgres, SECRET_TEST } from './aides';
@@ -43,8 +44,22 @@ async function serveur(envSupp: NodeJS.ProcessEnv = {}) {
     if (sc) cookie = sc.split(';')[0];
     return { status: r.status, corps: (await r.json()) as Record<string, any>, setCookie: sc };
   };
+  /** Deuxième navigateur (autre cookie) sur le même serveur. */
+  const client = () => {
+    let c = '';
+    return async (chemin: string, init: { method?: string; body?: unknown } = {}) => {
+      const r = await fetch(base + chemin, {
+        method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
+        headers: { 'X-Requested-With': 'jokkoondiral', ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(c ? { Cookie: c } : {}) },
+        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      });
+      const sc = r.headers.get('set-cookie');
+      if (sc) c = sc.split(';')[0];
+      return { status: r.status, corps: (await r.json()) as Record<string, any> };
+    };
+  };
   return {
-    db, stockage, appel,
+    db, stockage, appel, client,
     fermer: async () => {
       http.close();
       await new Promise((r) => setTimeout(r, 50));
@@ -74,11 +89,14 @@ test('dashboard : connexion, session, en-tête obligatoire, limite d\'essais, d�
 
     const c = await s.appel('/connexion', { body: { email: ' Coordination@Exemple.org ', mot_de_passe: MDP } });
     assert.equal(c.status, 200);
-    assert.deepEqual(c.corps.compte, { email: EMAIL, role: 'admin' });
+    assert.deepEqual(c.corps.compte, { email: EMAIL, role: 'admin', doit_changer_mdp: false });
     assert.match(c.setCookie!, /jk_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict/);
     const { rows } = await s.db.query<{ empreinte: string }>('SELECT empreinte FROM sessions');
     assert.ok(!c.setCookie!.includes(rows[0].empreinte), 'seule l\'empreinte du jeton est en base');
-    assert.deepEqual((await s.appel('/moi')).corps, { email: EMAIL, role: 'admin' });
+    const moi = (await s.appel('/moi')).corps;
+    assert.equal(moi.email, EMAIL);
+    assert.equal(moi.role, 'admin');
+    assert.ok(moi.permissions.includes('comptes.gerer'));
 
     assert.equal((await s.appel('/deconnexion', { body: {} })).status, 200);
     assert.equal((await s.appel('/moi')).status, 401, 'session fermée');
@@ -259,4 +277,135 @@ test('dashboard : sans registre PostgreSQL, la gestion des observateurs répond 
   } finally {
     await s.fermer();
   }
+});
+
+
+test('rôles : matrice complète, un seul super admin dans la table elle-même', async () => {
+  for (const r of ROLES) assert.ok(PERMISSIONS[r].length > 0, r);
+  assert.ok(PERMISSIONS.admin.includes('comptes.gerer'));
+  assert.ok(!PERMISSIONS.coordinateur.includes('comptes.gerer'));
+  assert.ok(!PERMISSIONS.moderateur.includes('observateurs.lire'), 'le modérateur ne voit pas le registre');
+  assert.ok(!PERMISSIONS.lecteur.includes('signalements.decider'));
+  assert.match(mdpTemporaire(), /^[A-HJ-NP-Za-km-np-z2-9]{16}$/);
+
+  const s = await serveur();
+  try {
+    const c = new Comptes(s.db);
+    await c.creer(EMAIL, MDP, 'admin');
+    await assert.rejects(c.creer('autre@exemple.org', MDP, 'admin'), /super admin/);
+    // Même en contournant l'application, la base refuse un second admin actif.
+    await c.creer('coord@exemple.org', MDP, 'coordinateur');
+    await assert.rejects(s.db.query("UPDATE comptes SET role = 'admin' WHERE email = 'coord@exemple.org'"), /un_seul_admin/);
+  } finally {
+    await s.fermer();
+  }
+});
+
+test('comptes : le super admin gère l\'équipe, chaque rôle est limité à ses droits', async () => {
+  const s = await serveur();
+  try {
+    await new Comptes(s.db).creer(EMAIL, MDP, 'admin');
+    const admin = s.client();
+    assert.equal((await admin('/connexion', { body: { email: EMAIL, mot_de_passe: MDP } })).status, 200);
+
+    // Création : mot de passe temporaire renvoyé une fois ; jamais un second admin.
+    assert.equal((await admin('/comptes', { body: { email: 'admin2@exemple.org', role: 'admin' } })).status, 400);
+    const comptesCrees: Record<string, { id: string; mdp: string }> = {};
+    for (const role of ['coordinateur', 'moderateur', 'lecteur']) {
+      const r = await admin('/comptes', { body: { email: `${role}@exemple.org`, role } });
+      assert.equal(r.status, 201, role);
+      assert.equal(r.corps.compte.doit_changer_mdp, true);
+      comptesCrees[role] = { id: r.corps.compte.id, mdp: r.corps.mot_de_passe_temporaire };
+    }
+    assert.equal((await admin('/comptes', { body: { email: 'lecteur@exemple.org', role: 'lecteur' } })).status, 409, 'e-mail déjà pris');
+    const liste = await admin('/comptes');
+    assert.equal(liste.corps.total, 4);
+    assert.equal(liste.corps.data[0].role, 'admin', 'le super admin en tête');
+    assert.ok(!JSON.stringify(liste.corps).includes('hash'), 'jamais le hachage');
+
+    // Première connexion : changement imposé avant toute autre action.
+    const moderateur = s.client();
+    assert.equal((await moderateur('/connexion', { body: { email: 'moderateur@exemple.org', mot_de_passe: comptesCrees.moderateur.mdp } })).status, 200);
+    assert.equal((await moderateur('/signalements')).status, 403);
+    assert.equal((await moderateur('/signalements')).corps.erreur, 'changer_mdp');
+    assert.equal((await moderateur('/moi')).corps.doit_changer_mdp, true);
+    assert.equal((await moderateur('/moi/mot-de-passe', { body: { actuel: 'faux-mot-de-passe', nouveau: 'nouveau-mot-de-passe-1' } })).status, 401);
+    assert.equal((await moderateur('/moi/mot-de-passe', { body: { actuel: comptesCrees.moderateur.mdp, nouveau: 'court' } })).status, 400);
+    assert.equal((await moderateur('/moi/mot-de-passe', { body: { actuel: comptesCrees.moderateur.mdp, nouveau: 'nouveau-mot-de-passe-1' } })).status, 200);
+
+    // Modérateur : signalements oui, registre des observateurs non, comptes non.
+    assert.equal((await moderateur('/signalements')).status, 200);
+    assert.equal((await moderateur('/observateurs')).status, 403);
+    assert.equal((await moderateur('/observateurs', { body: { bureau_vote: 'x' } })).status, 403);
+    assert.equal((await moderateur('/journal')).status, 403);
+    assert.equal((await moderateur('/comptes')).status, 403);
+    assert.equal((await moderateur('/resume')).corps.observateurs, null, 'pas de compteurs d\'observateurs');
+
+    // Lecteur : lecture seule.
+    const lecteur = s.client();
+    await lecteur('/connexion', { body: { email: 'lecteur@exemple.org', mot_de_passe: comptesCrees.lecteur.mdp } });
+    await lecteur('/moi/mot-de-passe', { body: { actuel: comptesCrees.lecteur.mdp, nouveau: 'lecteur-mot-de-passe-1' } });
+    assert.equal((await lecteur('/signalements')).status, 200);
+    assert.equal((await lecteur('/signalements/1/decision', { body: { statut: 'verified' } })).status, 403);
+    assert.equal((await lecteur('/observateurs')).status, 403);
+
+    // Coordinateur : observateurs oui, comptes non.
+    const coordinateur = s.client();
+    await coordinateur('/connexion', { body: { email: 'coordinateur@exemple.org', mot_de_passe: comptesCrees.coordinateur.mdp } });
+    await coordinateur('/moi/mot-de-passe', { body: { actuel: comptesCrees.coordinateur.mdp, nouveau: 'coord-mot-de-passe-1' } });
+    assert.equal((await coordinateur('/observateurs')).status, 200);
+    assert.equal((await coordinateur('/journal')).status, 200);
+    assert.equal((await coordinateur('/comptes')).status, 403);
+    assert.equal((await coordinateur('/comptes', { body: { email: 'x@exemple.org', role: 'coordinateur' } })).status, 403, 'un coordinateur ne crée pas de compte');
+
+    // Changer un rôle ferme les sessions du compte ; jamais vers admin.
+    assert.equal((await admin(`/comptes/${comptesCrees.lecteur.id}/role`, { body: { role: 'admin' } })).status, 400);
+    assert.equal((await admin(`/comptes/${comptesCrees.lecteur.id}/role`, { body: { role: 'moderateur' } })).status, 200);
+    assert.equal((await lecteur('/moi')).status, 401, 'session fermée après changement de rôle');
+
+    // Le super admin ne se désactive pas ; un autre compte oui, puis il est refusé.
+    const moiAdmin = (await admin('/comptes')).corps.data[0];
+    assert.equal((await admin(`/comptes/${moiAdmin.id}/desactiver`, { body: {} })).status, 400);
+    assert.equal((await admin(`/comptes/${comptesCrees.coordinateur.id}/desactiver`, { body: {} })).status, 200);
+    assert.equal((await coordinateur('/moi')).status, 401);
+    assert.equal((await admin(`/comptes/${comptesCrees.coordinateur.id}/reactiver`, { body: {} })).status, 200);
+
+    // Réinitialisation : nouveau mot de passe temporaire, changement imposé.
+    const reinit = await admin(`/comptes/${comptesCrees.moderateur.id}/reinitialiser`, { body: {} });
+    assert.equal(reinit.status, 200);
+    assert.equal((await moderateur('/moi')).status, 401, 'sessions fermées');
+    const m2 = s.client();
+    await m2('/connexion', { body: { email: 'moderateur@exemple.org', mot_de_passe: reinit.corps.mot_de_passe_temporaire } });
+    assert.equal((await m2('/signalements')).corps.erreur, 'changer_mdp');
+
+    // Transfert du super admin : mot de passe exigé, l'ancien devient coordinateur.
+    assert.equal((await admin(`/comptes/${comptesCrees.coordinateur.id}/transferer-admin`, { body: { mot_de_passe: 'faux' } })).status, 401);
+    assert.equal((await admin(`/comptes/${comptesCrees.coordinateur.id}/transferer-admin`, { body: { mot_de_passe: MDP } })).status, 200);
+    assert.equal((await admin('/moi')).status, 401, 'ancien admin déconnecté');
+    const roles = Object.fromEntries((await s.db.query<{ email: string; role: string }>('SELECT email, role FROM comptes')).rows.map((r) => [r.email, r.role]));
+    assert.equal(roles[EMAIL], 'coordinateur');
+    assert.equal(roles['coordinateur@exemple.org'], 'admin');
+    assert.equal((await s.db.query<{ n: number }>("SELECT count(*)::int AS n FROM comptes WHERE role = 'admin'")).rows[0].n, 1);
+
+    const actions = (await s.db.query<{ action: string }>('SELECT action FROM journal_admin')).rows.map((r) => r.action);
+    for (const a of ['compte.creer', 'compte.role', 'compte.desactiver', 'compte.reactiver', 'compte.reinitialiser', 'compte.transferer_admin', 'compte.mot_de_passe']) assert.ok(actions.includes(a), a);
+  } finally {
+    await s.fermer();
+  }
+});
+
+test('migration 07 : une base à plusieurs admins n\'en garde qu\'un (le plus ancien)', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const { readFileSync } = await import('node:fs');
+  const sql = (f: string) => readFileSync(join(__dirname, '../../../infra/postgres', f), 'utf8');
+  const db = new PGlite();
+  for (const f of ['01-init.sql', '02-collecte.sql', '03-observateurs.sql', '05-comptes.sql']) await db.exec(sql(f));
+  await db.exec(`INSERT INTO comptes (id, email, hash_mdp, role, cree_le) VALUES
+    ('00000000-0000-4000-8000-000000000001', 'premier@exemple.org', 'x', 'admin', '2026-11-01'),
+    ('00000000-0000-4000-8000-000000000002', 'second@exemple.org', 'x', 'admin', '2026-11-20')`);
+  await db.exec(sql('07-roles.sql'));
+  await db.exec(sql('07-roles.sql')); // rejouable
+  const { rows } = await db.query<{ email: string; role: string }>('SELECT email, role FROM comptes ORDER BY email');
+  assert.deepEqual(rows, [{ email: 'premier@exemple.org', role: 'admin' }, { email: 'second@exemple.org', role: 'coordinateur' }]);
+  await db.close();
 });

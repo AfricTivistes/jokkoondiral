@@ -6,6 +6,7 @@ import { useCustomMutation, useInvalidate, useOne } from '@refinedev/core';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { Etat, Gravite, StatutSignalement, Titre } from '../../components/ui';
+import { useDroits } from '../../lib/droits';
 import { CATEGORIES, CONFIANCES, fDateHeure, fDepuis, GRAVITES, libelle, SOURCES_INFORMATION } from '../../lib/format';
 
 interface Decision {
@@ -47,6 +48,7 @@ const valeurExtra = (v: unknown) => (v === null || v === undefined ? '—' : typ
 export function FicheSignalement() {
   const { id = '' } = useParams();
   const { result: s, query } = useOne<Signalement>({ resource: 'signalements', id });
+  const { peut } = useDroits();
   const { mutateAsync, mutation } = useCustomMutation();
   const invalider = useInvalidate();
   const [choix, setChoix] = useState<'verified' | 'rejected' | null>(null);
@@ -119,7 +121,7 @@ export function FicheSignalement() {
         </section>
 
         <div className="pile">
-          <section className="carte">
+          {peut('signalements.decider') && <section className="carte">
             <h2>Vérification</h2>
             {mutation.error && <p className="etat-erreur" role="alert">{mutation.error.message}</p>}
             {!choix ? (
@@ -149,14 +151,14 @@ export function FicheSignalement() {
               </form>
             )}
             <p className="aide">Seuls les signalements vérifiés sont destinés à la carte publique.</p>
-          </section>
+          </section>}
 
           <section className="carte">
             <h2>Observateur</h2>
             <dl className="infos">
-              <dt>Pseudonyme</dt><dd>{s.observateur ? <Link to={`/observateurs/${s.observateur}`}><code>{s.observateur}</code></Link> : (s.source ?? '—')}</dd>
-              <dt>Bureau / lieu</dt><dd>{s.bureau_vote ?? '—'}</dd>
-              <dt>Téléphone</dt><dd>{s.telephone ? <code>{s.telephone}…</code> : '—'}</dd>
+              <dt>Pseudonyme</dt><dd>{s.observateur ? (peut('observateurs.lire') ? <Link to={`/observateurs/${s.observateur}`}><code>{s.observateur}</code></Link> : <code>{s.observateur}</code>) : (s.source ?? '—')}</dd>
+              {peut('observateurs.lire') && <><dt>Bureau / lieu</dt><dd>{s.bureau_vote ?? '—'}</dd></>}
+              {peut('observateurs.lire') && <><dt>Téléphone</dt><dd>{s.telephone ? <code>{s.telephone}…</code> : '—'}</dd></>}
             </dl>
           </section>
 

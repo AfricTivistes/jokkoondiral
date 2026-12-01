@@ -23,7 +23,7 @@ Les socles ne sont pas des outils visibles par l'observateur, mais tous les autr
 - **Données :** piratage cité par 22 ; alertes « tentative d'intrusion » voulues par 27 ; « accès sécurisé pour les observateurs en zone à risques » (plusieurs pays).
 - **Briques open source :** authentification NocoDB ou couche dédiée (voir Décisions) ; TOTP pour la 2FA.
 - **Où :** `apps/dashboard/src/providers/authProvider.ts`, rôles dans `packages/shared/src/types.ts` (`UserRole` existe).
-- **État :** dashboard : comptes de la coordination en PostgreSQL (`pnpm comptes`), mot de passe scrypt, session par cookie httpOnly, journal des actions, jeton NocoDB retiré du navigateur ([ADR-0013](../decisions/0013-api-administration-et-comptes.md), issue #24) ; côté terrain, chaque téléphone d'observateur est identifié par une clé propre et révocable ([ADR-0011](../decisions/0011-acces-aux-donnees-et-identite.md)). Reste : rôles distincts (modérateur, lecteur), gestion des comptes depuis l'écran, 2FA.
+- **État :** dashboard : comptes de la coordination en PostgreSQL (`pnpm comptes`), mot de passe scrypt, session par cookie httpOnly, journal des actions, jeton NocoDB retiré du navigateur ([ADR-0013](../decisions/0013-api-administration-et-comptes.md), issue #24) ; côté terrain, chaque téléphone d'observateur est identifié par une clé propre et révocable ([ADR-0011](../decisions/0011-acces-aux-donnees-et-identite.md)). Rôles ([ADR-0014](../decisions/0014-roles-et-super-admin.md), issue #29) : **un seul super admin** (garanti en base, transférable, secours `node comptes.js admin`), coordinateur, modérateur, lecteur ; matrice des droits dans `packages/shared/src/roles.ts`, appliquée par le serveur ; gestion des comptes et « Mon compte » dans le dashboard, mot de passe temporaire à changer à la première connexion. Reste : double authentification (#30).
 
 **Remarques des tests en ligne (novembre 2026)** : l'enrôlement et la désactivation reposent sur un seul secret partagé : quiconque le possède peut créer ou couper des observateurs, sans trace de qui l'a fait.
 
@@ -31,10 +31,10 @@ Les socles ne sont pas des outils visibles par l'observateur, mais tous les autr
 
 - [x] Supprimer le jeton côté navigateur
 - [x] Brancher la connexion
-- [ ] Contrôle d'accès par rôle
-- [ ] Rôle « coordinateur » autorisé à gérer les observateurs (R5), distinct de « modérateur » — rôles `admin` et `coordinateur` créés, « modérateur » et « lecteur » à venir
+- [x] Contrôle d'accès par rôle
+- [x] Rôle « coordinateur » autorisé à gérer les observateurs (R5), distinct de « modérateur » ; rôle « lecteur » ; super admin unique qui gère les comptes depuis le dashboard
 - [x] Remplacer le secret partagé `JK_WEBHOOK_SECRET` (qui donne tous les droits sur le registre) par des comptes nominatifs de la coordination ; le garder seulement pour le webhook NocoDB, sur le réseau interne
-- [ ] 2FA obligatoire pour les comptes qui gèrent les observateurs
+- [ ] 2FA obligatoire pour les comptes qui gèrent les observateurs (#30)
 
 
 Suivi : [issues `[S1]`](https://github.com/AfricTivistes/jokkoondiral/issues?q=is%3Aissue+%22%5BS1%5D%22) · titre d'issue : `[S1] <tâche>`

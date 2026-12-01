@@ -2,6 +2,7 @@ import { useCustom } from '@refinedev/core';
 import { Link } from 'react-router';
 import { Badge, Etat, Titre } from '../../components/ui';
 import { fDepuis } from '../../lib/format';
+import { useDroits } from '../../lib/droits';
 
 interface Sante {
   ok: boolean;
@@ -29,12 +30,22 @@ const ACTIONS: Record<string, string> = {
   'signalement.verified': 'Signalement vérifié',
   'signalement.rejected': 'Signalement rejeté',
   'signalement.pending': 'Signalement remis à vérifier',
+  'compte.creer': 'Compte créé',
+  'compte.role': 'Rôle changé',
+  'compte.desactiver': 'Compte désactivé',
+  'compte.reactiver': 'Compte réactivé',
+  'compte.reinitialiser': 'Mot de passe réinitialisé',
+  'compte.transferer_admin': 'Super admin transféré',
+  'compte.mot_de_passe': 'Mot de passe changé',
 };
 
 export function Accueil() {
+  const { peut } = useDroits();
+  const voitObservateurs = peut('observateurs.lire');
+  const voitJournal = peut('journal.lire');
   const sante = useCustom<Sante>({ url: '/sante', method: 'get' });
   const resume = useCustom<Resume>({ url: '/resume', method: 'get', queryOptions: { refetchInterval: 30_000 } });
-  const journal = useCustom<Journal>({ url: '/journal', method: 'get', config: { filters: [{ field: 'limite', operator: 'eq', value: 10 }] } });
+  const journal = useCustom<Journal>({ url: '/journal', method: 'get', config: { filters: [{ field: 'limite', operator: 'eq', value: 10 }] }, queryOptions: { enabled: voitJournal } });
   // Refine v5 : `result.data` vaut {} tant que la requête n'a pas abouti.
   const r: Partial<Resume> = resume.result?.data ?? {};
   const s: Sante | null = sante.result?.data && 'depots' in sante.result.data ? sante.result.data : null;
@@ -42,17 +53,21 @@ export function Accueil() {
 
   return (
     <>
-      <Titre actions={<Link className="btn btn-principal" to="/observateurs/nouveau">+ Nouvel observateur</Link>}>Tableau de bord</Titre>
+      <Titre actions={peut('observateurs.gerer') ? <Link className="btn btn-principal" to="/observateurs/nouveau">+ Nouvel observateur</Link> : undefined}>Tableau de bord</Titre>
 
       <section className="chiffres">
-        <Link to="/observateurs?filters[0][field]=statut&filters[0][operator]=eq&filters[0][value]=actif" className="carte chiffre">
-          <span className="valeur">{r.observateurs?.actifs ?? '—'}</span>
-          <span>observateurs actifs</span>
-        </Link>
-        <div className="carte chiffre">
-          <span className="valeur">{r.observateurs?.telephones_actifs ?? '—'}</span>
-          <span>téléphones activés</span>
-        </div>
+        {voitObservateurs && (
+          <>
+            <Link to="/observateurs?filters[0][field]=statut&filters[0][operator]=eq&filters[0][value]=actif" className="carte chiffre">
+              <span className="valeur">{r.observateurs?.actifs ?? '—'}</span>
+              <span>observateurs actifs</span>
+            </Link>
+            <div className="carte chiffre">
+              <span className="valeur">{r.observateurs?.telephones_actifs ?? '—'}</span>
+              <span>téléphones activés</span>
+            </div>
+          </>
+        )}
         <Link to="/signalements" className="carte chiffre">
           <span className="valeur">{r.signalements?.dernieres_24h ?? '—'}</span>
           <span>signalements sur 24 h</span>
@@ -85,7 +100,7 @@ export function Accueil() {
           )}
         </section>
 
-        <section className="carte">
+        {voitJournal && <section className="carte">
           <h2>Dernières actions</h2>
           <Etat chargement={journal.query.isLoading} erreur={journal.query.error} vide={lignes?.length === 0 && 'Aucune action.'} />
           <ul className="liste-simple">
@@ -97,7 +112,7 @@ export function Accueil() {
               </li>
             ))}
           </ul>
-        </section>
+        </section>}
       </div>
     </>
   );

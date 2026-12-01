@@ -12,12 +12,17 @@ import { FicheObservateur } from './features/observateurs/Fiche';
 import { ListeObservateurs } from './features/observateurs/Liste';
 import { FicheSignalement } from './features/signalements/Fiche';
 import { ListeSignalements } from './features/signalements/Liste';
-import { authProvider } from './providers/authProvider';
+import { ListeComptes } from './features/comptes/Liste';
+import { FicheCompte } from './features/comptes/Fiche';
+import { MonCompte } from './features/moncompte/MonCompte';
+import { Exige } from './lib/droits';
+import { accessControlProvider, authProvider } from './providers/authProvider';
 import { dataProvider } from './providers/dataProvider';
 
 const resources = [
   { name: 'observateurs', list: '/observateurs', create: '/observateurs/nouveau', show: '/observateurs/:id', meta: { label: 'Observateurs' } },
   { name: 'signalements', list: '/signalements', show: '/signalements/:id', meta: { label: 'Signalements' } },
+  { name: 'comptes', list: '/comptes', show: '/comptes/:id', meta: { label: 'Comptes' } },
 ];
 
 export default function App() {
@@ -27,6 +32,7 @@ export default function App() {
         routerProvider={routerProvider}
         dataProvider={dataProvider}
         authProvider={authProvider}
+        accessControlProvider={accessControlProvider}
         resources={resources}
         options={{
           // Aucune donnée envoyée à des tiers depuis l'outil de la coordination.
@@ -45,14 +51,19 @@ export default function App() {
           >
             <Route index element={<Accueil />} />
             <Route path="/observateurs">
-              <Route index element={<ListeObservateurs />} />
-              <Route path="nouveau" element={<CreerObservateur />} />
-              <Route path=":id" element={<FicheObservateur />} />
+              <Route index element={<Exige permission="observateurs.lire"><ListeObservateurs /></Exige>} />
+              <Route path="nouveau" element={<Exige permission="observateurs.gerer"><CreerObservateur /></Exige>} />
+              <Route path=":id" element={<Exige permission="observateurs.lire"><FicheObservateur /></Exige>} />
             </Route>
             <Route path="/signalements">
-              <Route index element={<ListeSignalements />} />
-              <Route path=":id" element={<FicheSignalement />} />
+              <Route index element={<Exige permission="signalements.lire"><ListeSignalements /></Exige>} />
+              <Route path=":id" element={<Exige permission="signalements.lire"><FicheSignalement /></Exige>} />
             </Route>
+            <Route path="/comptes">
+              <Route index element={<Exige permission="comptes.gerer"><ListeComptes /></Exige>} />
+              <Route path=":id" element={<Exige permission="comptes.gerer"><FicheCompte /></Exige>} />
+            </Route>
+            <Route path="/mon-compte" element={<MonCompte />} />
             <Route path="*" element={<p className="etat">Page introuvable.</p>} />
           </Route>
           {/* Hors <Authenticated> : un échec de connexion ne doit pas démonter le formulaire. */}
