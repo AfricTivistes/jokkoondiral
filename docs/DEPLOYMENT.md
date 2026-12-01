@@ -150,9 +150,30 @@ Sauvegardez ce fichier **hors du serveur** : sans lui, les téléphones activés
 
 **Vérifier** : `curl https://votre-domaine.org/webhooks/api/collect/sante` donne l'état de chaque base, sans aucun secret.
 
-**Enrôler les observateurs** : voir [nocodb-registre.md](./nocodb-registre.md). Sans NocoDB, utiliser le webhook protégé `{"ajouter": …}` (même guide) ou `pnpm observateurs`.
+**Enrôler les observateurs** : depuis le dashboard (étape 8, [GUIDE_COORDINATION.md](./GUIDE_COORDINATION.md)). Autres voies : NocoDB ([nocodb-registre.md](./nocodb-registre.md)), le webhook protégé `{"ajouter": …}` ou `pnpm observateurs`.
 
 **Tester avant de déployer** : un environnement de test complet (Netlify + Render) est décrit dans [TESTER_EN_LIGNE.md](./TESTER_EN_LIGNE.md).
+
+## Étape 8 – Dashboard de la coordination
+
+Le dashboard (outils R5, M1, S1) est servi sur **`https://votre-domaine.org/dashboard/`**. Il appelle l'API `/webhooks/api/admin` du même domaine : aucun jeton dans le navigateur, session par cookie ([ADR-0013](./decisions/0013-api-administration-et-comptes.md)). Il faut PostgreSQL (défaut) et `IDENTIFICATION=appareils` pour gérer les observateurs.
+
+**Créer le premier compte** (administrateur), une fois la stack lancée :
+
+```bash
+docker compose exec -it webhooks node comptes.js ajouter coordination@votre-domaine.org --role admin
+# Mot de passe demandé au clavier (12 caractères au moins), jamais en argument.
+```
+
+Puis un compte **par membre** de la coordination (`--role coordinateur`). Autres commandes : `lister`, `mot-de-passe <email>`, `desactiver <email>`. Guide d'utilisation pour l'équipe : [GUIDE_COORDINATION.md](./GUIDE_COORDINATION.md).
+
+Sans accès au conteneur, le premier compte peut être créé au démarrage : `JK_ADMIN_EMAIL` et `JK_ADMIN_MOT_DE_PASSE` dans `.env`, `docker compose up -d webhooks`, puis **retirer le mot de passe de `.env`** (le compte reste).
+
+**Mise à jour d'une installation existante** (volume PostgreSQL créé avant le dashboard) : les scripts `infra/postgres/05-comptes.sql` et `06-moderation.sql` ne s'exécutent pas tout seuls. La commande `node comptes.js` les applique avant de créer le compte ; sinon, mettre `MIGRER_AU_DEMARRAGE=1` dans `.env` le temps d'un redémarrage. Avec le rôle `jk_collecte`, rejouer `infra/postgres/roles/jk_collecte.sql` après la migration (nouveaux droits du dashboard).
+
+**Vérifier** : ouvrir `https://votre-domaine.org/dashboard/` et se connecter ; `node comptes.js lister` affiche alors la dernière connexion.
+
+---
 
 ## Maintenance
 
