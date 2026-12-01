@@ -16,7 +16,8 @@ import express, { Router, type NextFunction, type Request, type Response } from 
 import type { Stockage } from '../stockage';
 import { lireSecret } from '../stockage/securite';
 import type { StatutObservateur } from '../stockage/types';
-import { Comptes, DUREE_SESSION_MS, type Compte } from './comptes';
+import { estRole, LIBELLES_ROLES, PERMISSIONS, peut, type Permission } from '@jokkoondiral/shared';
+import { Comptes, DUREE_SESSION_MS, mdpTemporaire, RefusCompte, type Compte } from './comptes';
 
 const COOKIE = 'jk_session';
 const ENTETE_CSRF = 'jokkoondiral';
@@ -106,6 +107,16 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
   const get = (chemin: string, ...g: Gestionnaire[]) => routeur.get(chemin, ...g.map(enveloppe));
   const post = (chemin: string, ...g: Gestionnaire[]) => routeur.post(chemin, ...g.map(enveloppe));
 
+  /** Refuse (403) ce que le rôle du compte ne permet pas (matrice : packages/shared/src/roles.ts). */
+  const exiger = (permission: Permission): Gestionnaire => (req, res, next) => {
+    if (!peut(req.compte?.role, permission)) return repondre(res, 403, { ok: false, erreur: 'interdit' });
+    next();
+  };
+  const refus = (res: Response, e: unknown) => {
+    if (e instanceof RefusCompte) return repondre(res, /existe$/.test(e.code) ? 409 : e.code === 'compte_inconnu' ? 404 : e.code === 'identifiants' ? 401 : 400, { ok: false, erreur: e.code, detail: e.message });
+    throw e;
+  };
+
   routeur.use(express.json({ limit: '16kb' }));
 
   // Requêtes d'écriture : en-tête obligatoire (un formulaire d'un autre site ne peut pas l'ajouter).
@@ -130,7 +141,7 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     const s = await comptes.ouvrirSession(compte.id);
     await comptes.journaliser(compte.id, 'connexion', null);
     ecrireCookie(res, s.jeton, DUREE_SESSION_MS / 1000);
-    repondre(res, 200, { ok: true, compte: { email: compte.email, role: compte.role }, expire_le: s.expire_le });
+    repondre(res, 200, { ok: true, compte: { email: compte.email, role: compte.role, doit_changer_mdp: compte.doit_changer_mdp }, expire_le: s.expire_le });
   });
 
   // Tout ce qui suit exige une session valide.
@@ -148,7 +159,25 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
   });
 
   get('/moi', (req, res) => {
-    repondre(res, 200, { email: req.compte!.email, role: req.compte!.role });
+    const c = req.compte!;
+    repondre(res, 200, { email: c.email, role: c.role, permissions: PERMISSIONS[c.role] ?? [], doit_changer_mdp: c.doit_changer_mdp });
+  });
+
+  // Chaque compte change son propre mot de passe (l'actuel est exigé).
+  post('/moi/mot-de-passe', async (req, res) => {
+    try {
+      await comptes.changerMonMdp(req.compte!.id, req.body?.actuel, req.body?.nouveau);
+    } catch (e) {
+      return refus(res, e);
+    }
+    await comptes.journaliser(req.compte!.id, 'compte.mot_de_passe', null);
+    repondre(res, 200, { ok: true });
+  });
+
+  // Mot de passe temporaire : rien d'autre tant qu'il n'est pas changé.
+  routeur.use((req: ReqAuth, res, next) => {
+    if (req.compte?.doit_changer_mdp) return repondre(res, 403, { ok: false, erreur: 'changer_mdp' });
+    next();
   });
 
   get('/sante', async (_req, res) => {
@@ -162,12 +191,12 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     });
   });
 
-  get('/resume', async (_req, res) => {
+  get('/resume', exiger('signalements.lire'), async (req, res) => {
     const iso = new Date(maintenant()).toISOString();
     const veille = new Date(maintenant() - 24 * 3600 * 1000).toISOString();
     const s = await db.query<{ total: string; jour: string }>('SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE created_at > $1) AS jour FROM base_reports', [veille]);
     let observateurs = null;
-    if (gestion) {
+    if (gestion && peut(req.compte!.role, 'observateurs.lire')) {
       const r = await db.query<{ actifs: string; telephones: string }>(
         `SELECT (SELECT COUNT(*) FROM observateurs WHERE actif AND (expire_le IS NULL OR expire_le > $1)) AS actifs,
                 (SELECT COUNT(*) FROM appareils a JOIN observateurs o ON o.id = a.observateur_id
@@ -179,12 +208,12 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     repondre(res, 200, { signalements: { total: Number(s.rows[0].total), dernieres_24h: Number(s.rows[0].jour) }, observateurs });
   });
 
-  get('/journal', async (req, res) => {
+  get('/journal', exiger('journal.lire'), async (req, res) => {
     repondre(res, 200, { data: await comptes.journal(entier(req.query.limite, 20, 200)) });
   });
 
   // ── Signalements (lecture seule) ───────────────────────────
-  get('/signalements', async (req, res) => {
+  get('/signalements', exiger('signalements.lire'), async (req, res) => {
     const page = entier(req.query.page, 1, 100000);
     const parPage = entier(req.query.par_page, 20, 100);
     const params: unknown[] = [];
@@ -217,6 +246,7 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
       );
     });
     const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
+    const voitRegistre = peut(req.compte!.role, 'observateurs.lire');
     repondre(res, 200, {
       total: rows.length ? Number(rows[0].total) : 0,
       data: rows.map((r) => ({
@@ -230,7 +260,7 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
         source: r.source ?? null,
         lieu: r.lieu_texte ?? null,
         observateur: r.code_collecteur ?? null,
-        bureau_vote: r.bureau_vote ?? null,
+        bureau_vote: voitRegistre ? (r.bureau_vote ?? null) : null,
         photos: Number(r.pieces_attendues ?? 0),
       })),
     });
@@ -240,10 +270,12 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
   const isoOuNull = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
   const avecRegistre = async () => (await db.query<{ ok: boolean }>("SELECT to_regclass('public.observateurs') IS NOT NULL AS ok")).rows[0]?.ok;
 
-  get('/signalements/:id', async (req, res) => {
+  get('/signalements/:id', exiger('signalements.lire'), async (req, res) => {
     const id = Number.parseInt(String(req.params.id), 10);
     if (!Number.isSafeInteger(id) || id < 1) return repondre(res, 404, { ok: false, erreur: 'signalement_inconnu' });
-    const bureau = (await avecRegistre()) ? '(SELECT o.bureau_vote FROM observateurs o WHERE o.code = r.code_collecteur)' : 'NULL';
+    // Le bureau et le téléphone viennent du registre : réservés aux rôles qui voient les observateurs.
+    const voitRegistre = peut(req.compte!.role, 'observateurs.lire');
+    const bureau = voitRegistre && (await avecRegistre()) ? '(SELECT o.bureau_vote FROM observateurs o WHERE o.code = r.code_collecteur)' : 'NULL';
     const { rows } = await db.query(
       `SELECT r.id, r.numero_suivi, r.title, r.description, r.status, r.source, r.created_at, r.updated_at, r.heure_declaree,
               r.lieu_texte, r.latitude, r.longitude, r.categorie, r.gravite, r.source_information, r.confiance,
@@ -283,12 +315,12 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
       observateur: r.code_collecteur ?? null,
       bureau_vote: r.bureau_vote ?? null,
       // Début de l'identifiant seulement : de quoi distinguer deux téléphones d'un même observateur.
-      telephone: r.appareil_id ? String(r.appareil_id).slice(0, 8) : null,
+      telephone: voitRegistre && r.appareil_id ? String(r.appareil_id).slice(0, 8) : null,
       decisions: decisions.rows.map((d) => ({ statut: d.statut, motif: d.motif ?? null, note: d.note ?? null, quand: isoOuNull(d.quand), par: d.email ?? null })),
     });
   });
 
-  post('/signalements/:id/decision', async (req, res) => {
+  post('/signalements/:id/decision', exiger('signalements.decider'), async (req, res) => {
     const id = Number.parseInt(String(req.params.id), 10);
     const statut = req.body?.statut as StatutSignalement;
     if (!STATUTS_SIGNALEMENT.includes(statut)) return repondre(res, 400, { ok: false, erreur: 'statut' });
@@ -324,7 +356,7 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     return obs;
   };
 
-  get('/observateurs', avecGestion, async (req, res) => {
+  get('/observateurs', exiger('observateurs.lire'), avecGestion, async (req, res) => {
     const statut = STATUTS.includes(req.query.statut as StatutObservateur) ? (req.query.statut as StatutObservateur) : undefined;
     repondre(res, 200, await gestion!.listerObservateurs({
       page: entier(req.query.page, 1, 100000),
@@ -335,7 +367,7 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     }));
   });
 
-  post('/observateurs', avecGestion, async (req, res) => {
+  post('/observateurs', exiger('observateurs.gerer'), avecGestion, async (req, res) => {
     const b = req.body ?? {};
     if (b.expire_le !== undefined && b.expire_le !== null && b.expire_le !== '' && !dateValide(b.expire_le)) return repondre(res, 400, { ok: false, erreur: 'expire_le' });
     const r = await identite.creerObservateur({
@@ -347,7 +379,7 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     repondre(res, 201, { ok: true, code: r.observateur.code, bureau_vote: r.observateur.bureau_vote ?? null, lien: r.lien, lien_expire_le: r.expire_le });
   });
 
-  get('/observateurs/:code', avecGestion, async (req, res) => {
+  get('/observateurs/:code', exiger('observateurs.lire'), avecGestion, async (req, res) => {
     const obs = await parCode(req, res);
     if (!obs) return;
     const appareils = await gestion!.appareilsDe(obs.id);
@@ -364,7 +396,7 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     });
   });
 
-  post('/observateurs/:code/lien', avecGestion, async (req, res) => {
+  post('/observateurs/:code/lien', exiger('observateurs.gerer'), avecGestion, async (req, res) => {
     const obs = await parCode(req, res);
     if (!obs) return;
     if (!obs.actif) return repondre(res, 409, { ok: false, erreur: 'observateur_desactive' });
@@ -374,7 +406,7 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     repondre(res, 201, { ok: true, code: obs.code, lien: r.lien, lien_expire_le: r.expire_le });
   });
 
-  post('/observateurs/:code/desactiver', avecGestion, async (req, res) => {
+  post('/observateurs/:code/desactiver', exiger('observateurs.gerer'), avecGestion, async (req, res) => {
     const obs = await parCode(req, res);
     if (!obs) return;
     await identite.desactiver(obs.code);
@@ -382,7 +414,7 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     repondre(res, 200, { ok: true, code: obs.code, actif: false });
   });
 
-  post('/observateurs/:code/reactiver', avecGestion, async (req, res) => {
+  post('/observateurs/:code/reactiver', exiger('observateurs.gerer'), avecGestion, async (req, res) => {
     const obs = await parCode(req, res);
     if (!obs) return;
     const e = req.body?.expire_le;
@@ -392,12 +424,97 @@ export async function routeurAdmin(stockage: Stockage, env: NodeJS.ProcessEnv = 
     repondre(res, 200, { ok: true, code: obs.code, actif: true, expire_le: apres?.expire_le ?? null });
   });
 
-  post('/appareils/:id/revoquer', avecGestion, async (req, res) => {
+  post('/appareils/:id/revoquer', exiger('observateurs.gerer'), avecGestion, async (req, res) => {
     const id = String(req.params.id || '');
     const code = FORMAT_UUID.test(id) ? await identite.revoquerAppareil(id) : null;
     if (!code) return repondre(res, 404, { ok: false, erreur: 'appareil_inconnu_ou_revoque' });
     await trace(req, 'appareil.revoquer', `${code} ${id.slice(0, 8)}`);
     repondre(res, 200, { ok: true, code, appareil_id: id });
+  });
+
+  // ── Comptes de l'équipe : super admin seulement (S1, ADR-0014) ──
+  const vue = (c: Compte & { derniere_connexion?: string | null }) => ({
+    id: c.id, email: c.email, role: c.role, actif: c.actif, doit_changer_mdp: c.doit_changer_mdp, derniere_connexion: c.derniere_connexion ?? null,
+  });
+  const cible = async (req: Request, res: Response) => {
+    const c = await comptes.parId(String(req.params.id || ''));
+    if (!c) repondre(res, 404, { ok: false, erreur: 'compte_inconnu' });
+    return c;
+  };
+
+  get('/comptes', exiger('comptes.gerer'), async (_req, res) => {
+    const liste = await comptes.lister();
+    repondre(res, 200, { data: liste.map(vue), total: liste.length, roles: LIBELLES_ROLES });
+  });
+
+  get('/comptes/:id', exiger('comptes.gerer'), async (req, res) => {
+    const c = await cible(req, res);
+    if (c) repondre(res, 200, vue((await comptes.lister()).find((x) => x.id === c.id) ?? c));
+  });
+
+  // Création : mot de passe temporaire généré, renvoyé une seule fois, à changer à la première connexion.
+  post('/comptes', exiger('comptes.gerer'), async (req, res) => {
+    const role = req.body?.role;
+    if (!estRole(role) || role === 'admin') return repondre(res, 400, { ok: false, erreur: 'role', detail: 'Rôle : coordinateur, moderateur ou lecteur' });
+    const mdp = mdpTemporaire();
+    let c: Compte;
+    try {
+      c = await comptes.creer(String(req.body?.email ?? ''), mdp, role, { temporaire: true });
+    } catch (e) {
+      return refus(res, e);
+    }
+    await comptes.journaliser(req.compte!.id, 'compte.creer', `${c.email} (${role})`);
+    repondre(res, 201, { ok: true, compte: vue(c), mot_de_passe_temporaire: mdp });
+  });
+
+  post('/comptes/:id/role', exiger('comptes.gerer'), async (req, res) => {
+    const c = await cible(req, res);
+    if (!c) return;
+    try {
+      await comptes.changerRole(c.id, req.body?.role);
+    } catch (e) {
+      return refus(res, e);
+    }
+    await comptes.journaliser(req.compte!.id, 'compte.role', `${c.email} (${c.role} → ${req.body.role})`);
+    repondre(res, 200, { ok: true });
+  });
+
+  for (const [chemin, actif] of [['desactiver', false], ['reactiver', true]] as const) {
+    post(`/comptes/:id/${chemin}`, exiger('comptes.gerer'), async (req, res) => {
+      const c = await cible(req, res);
+      if (!c) return;
+      if (c.id === req.compte!.id) return repondre(res, 400, { ok: false, erreur: 'soi_meme', detail: 'Action impossible sur son propre compte' });
+      try {
+        await comptes.definirActif(c.id, actif);
+      } catch (e) {
+        return refus(res, e);
+      }
+      await comptes.journaliser(req.compte!.id, `compte.${chemin}`, c.email);
+      repondre(res, 200, { ok: true, actif });
+    });
+  }
+
+  post('/comptes/:id/reinitialiser', exiger('comptes.gerer'), async (req, res) => {
+    const c = await cible(req, res);
+    if (!c) return;
+    if (c.id === req.compte!.id) return repondre(res, 400, { ok: false, erreur: 'soi_meme', detail: 'Changer son propre mot de passe depuis « Mon compte »' });
+    const mdp = await comptes.reinitialiserMdp(c.id);
+    await comptes.journaliser(req.compte!.id, 'compte.reinitialiser', c.email);
+    repondre(res, 200, { ok: true, mot_de_passe_temporaire: mdp });
+  });
+
+  // Transfert du rôle de super admin : mot de passe de l'admin actuel exigé ; il devient coordinateur.
+  post('/comptes/:id/transferer-admin', exiger('comptes.gerer'), async (req, res) => {
+    const c = await cible(req, res);
+    if (!c) return;
+    if (!(await comptes.verifierMdpDe(req.compte!.id, req.body?.mot_de_passe))) return repondre(res, 401, { ok: false, erreur: 'identifiants' });
+    try {
+      await comptes.transfererAdmin(c.id);
+    } catch (e) {
+      return refus(res, e);
+    }
+    await comptes.journaliser(req.compte!.id, 'compte.transferer_admin', c.email);
+    repondre(res, 200, { ok: true });
   });
 
   routeur.use((_req, res) => repondre(res, 404, { ok: false, erreur: 'route_inconnue' }));
