@@ -130,12 +130,13 @@ mkdir -p secrets && openssl rand -base64 48 > secrets/jk_secret && chmod 600 sec
 
 Sauvegardez ce fichier **hors du serveur** : sans lui, les téléphones activés et les numéros chiffrés deviennent inutilisables. Le dossier `secrets/` est ignoré par git.
 
-**Choisir où vont les données** (`.env`, détails dans [ADR-0011](./decisions/0011-acces-aux-donnees-et-identite.md)) :
+**Choisir où vont les données** (`.env`, détails dans [ADR-0011](./decisions/0011-acces-aux-donnees-et-identite.md) et [ADR-0012](./decisions/0012-postgresql-stockage-par-defaut.md)) :
 
 | Votre situation | Réglage |
 |---|---|
-| Installation complète du dépôt (PostgreSQL + NocoDB) | `STOCKAGE_SIGNALEMENTS=nocodb` (défaut) |
-| Base PostgreSQL existante, sans NocoDB | `STOCKAGE_SIGNALEMENTS=postgres`, `DATABASE_URL`, rôle `infra/postgres/roles/jk_collecte.sql` |
+| Installation complète du dépôt (docker-compose) | `STOCKAGE_SIGNALEMENTS=postgres` (défaut) : la base du compose est utilisée sans autre réglage |
+| Base PostgreSQL existante (hébergeur, VPS) | `STOCKAGE_SIGNALEMENTS=postgres` (défaut), `DATABASE_URL`, rôle `infra/postgres/roles/jk_collecte.sql`, `MIGRER_AU_DEMARRAGE=1` |
+| Données gérées depuis NocoDB (option) | `STOCKAGE_SIGNALEMENTS=nocodb` + tables du guide [nocodb-registre.md](./nocodb-registre.md) |
 | OSC déjà sur KoboToolbox | `STOCKAGE_SIGNALEMENTS=kobo` + registre `nocodb` ou `postgres` ; ou Kobo en copie : `STOCKAGE_COPIES=kobo` |
 
 **Base distante : accès sécurisé obligatoire.** Le service refuse de démarrer sinon.

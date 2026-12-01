@@ -2,7 +2,7 @@
 
 La coordination enrôle, active et désactive les observateurs **depuis NocoDB**, comme dans un tableur. Les observateurs n'ont jamais de nom dans le système : seulement un pseudonyme (`OBS-XXXXXX`) et, au besoin, un bureau de vote.
 
-> Configuration du serveur correspondante : `IDENTIFICATION=appareils`, `REGISTRE_OBSERVATEURS=nocodb` (défaut). Décision : [ADR-0011](./decisions/0011-acces-aux-donnees-et-identite.md).
+> Configuration du serveur correspondante : `IDENTIFICATION=appareils`, `REGISTRE_OBSERVATEURS=nocodb`. NocoDB est une option : le stockage par défaut est PostgreSQL ([ADR-0012](./decisions/0012-postgresql-stockage-par-defaut.md)). Décision d'origine : [ADR-0011](./decisions/0011-acces-aux-donnees-et-identite.md).
 
 ## Comment ça marche
 

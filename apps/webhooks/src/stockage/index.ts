@@ -1,6 +1,6 @@
 // Choix du stockage par configuration (aucun changement de code d'une OSC à l'autre).
 //
-// STOCKAGE_SIGNALEMENTS   nocodb (défaut) | postgres | kobo     — dépôt principal, source de vérité
+// STOCKAGE_SIGNALEMENTS   postgres (défaut) | nocodb | kobo     — dépôt principal, source de vérité
 // STOCKAGE_COPIES         liste facultative, ex. "kobo"         — copies avec reprise automatique
 // IDENTIFICATION          appareils (défaut) | codes
 // REGISTRE_OBSERVATEURS   nocodb | postgres                     — défaut : celui du dépôt principal
@@ -42,7 +42,7 @@ export interface OptionsStockage {
 export async function configurerStockage(env: NodeJS.ProcessEnv, opts: OptionsStockage = {}): Promise<Stockage> {
   const f = opts.fetch ?? fetch;
   const avertissements: string[] = [];
-  const nomPrincipal = (env.STOCKAGE_SIGNALEMENTS || 'nocodb') as NomDepot;
+  const nomPrincipal = (env.STOCKAGE_SIGNALEMENTS || 'postgres') as NomDepot;
   if (!NOMS.includes(nomPrincipal)) throw new Error(`STOCKAGE_SIGNALEMENTS inconnu : ${nomPrincipal} (attendu : ${NOMS.join(', ')})`);
 
   // Compatibilité : avec KOBO_* renseigné et STOCKAGE_COPIES absent, Kobo reste une copie (comportement de la v0.1).

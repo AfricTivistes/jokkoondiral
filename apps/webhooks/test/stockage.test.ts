@@ -67,7 +67,7 @@ test('secrets lus depuis un fichier (*_FILE), jamais affichés', () => {
 });
 
 test('configuration : combinaisons refusées avec un message clair', async () => {
-  const base = { JK_SECRET: SECRET_TEST, NOCODB_API_URL: 'http://localhost:8080/api', NOCODB_API_TOKEN: 't' };
+  const base = { JK_SECRET: SECRET_TEST, STOCKAGE_SIGNALEMENTS: 'nocodb', NOCODB_API_URL: 'http://localhost:8080/api', NOCODB_API_TOKEN: 't' };
   const s = fauxServeurs();
   await assert.rejects(configurerStockage({ ...base, STOCKAGE_SIGNALEMENTS: 'mongodb' }, { fetch: s.f }), /inconnu/);
   await assert.rejects(configurerStockage({ ...base, STOCKAGE_SIGNALEMENTS: 'kobo', KOBO_SUBMISSION_URL: 'https://kobo.test/s', KOBO_FORM_ID: 'f', KOBO_TOKEN: 'k' }, { fetch: s.f }), /registre des observateurs/);
@@ -79,6 +79,11 @@ test('configuration : combinaisons refusées avec un message clair', async () =>
   assert.ok(kobo.avertissements.some((a) => a.includes('codes partagés')));
 
   const db = await basePostgres();
+  // Sans STOCKAGE_SIGNALEMENTS : PostgreSQL pour les signalements et le registre (ADR-0012).
+  const defaut = await configurerStockage({ JK_SECRET: SECRET_TEST }, { fetch: s.f, requeteur: db });
+  assert.deepEqual([defaut.principal.nom, defaut.copies.length, defaut.registre?.nom], ['postgres', 0, 'postgres']);
+  await assert.rejects(configurerStockage({ JK_SECRET: SECRET_TEST }, { fetch: s.f }), /DATABASE_URL manquant/);
+
   const pg = await configurerStockage({ JK_SECRET: SECRET_TEST, STOCKAGE_SIGNALEMENTS: 'postgres', STOCKAGE_COPIES: 'kobo', KOBO_SUBMISSION_URL: 'https://kobo.test/s', KOBO_FORM_ID: 'f', KOBO_TOKEN: 'jeton-kobo-tres-secret' }, { fetch: s.f, requeteur: db });
   assert.deepEqual([pg.principal.nom, pg.copies.map((c) => c.nom), pg.registre?.nom], ['postgres', ['kobo'], 'postgres']);
   const sante = await pg.sante();

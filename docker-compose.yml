@@ -61,10 +61,13 @@ services:
       JK_WEBHOOK_SECRET: ${JK_WEBHOOK_SECRET:-}
       COLLECT_URL: https://${DOMAIN}/collect/
       COLLECT_CODES: ${COLLECT_CODES:-}
-      STOCKAGE_SIGNALEMENTS: ${STOCKAGE_SIGNALEMENTS:-nocodb}
+      STOCKAGE_SIGNALEMENTS: ${STOCKAGE_SIGNALEMENTS:-postgres}
       STOCKAGE_COPIES: ${STOCKAGE_COPIES:-}
       REGISTRE_OBSERVATEURS: ${REGISTRE_OBSERVATEURS:-}
-      DATABASE_URL: ${DATABASE_URL:-}
+      # Défaut : base PostgreSQL du compose (réseau interne). En production, préférer le rôle
+      # jk_collecte (infra/postgres/roles/jk_collecte.sql) avec DATABASE_URL et PGPASSWORD dans .env.
+      DATABASE_URL: ${DATABASE_URL:-postgres://${DB_USER}@postgres:5432/${DB_NAME}}
+      PGPASSWORD: ${PGPASSWORD:-${DB_PASSWORD}}
       PG_CA_CERT_FILE: ${PG_CA_CERT_FILE:-}
       KOBO_SUBMISSION_URL: ${KOBO_SUBMISSION_URL:-}
       KOBO_FORM_ID: ${KOBO_FORM_ID:-}
