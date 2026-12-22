@@ -24,7 +24,10 @@
       "fr": "Votre sécurité passe avant le signalement. Ne prenez ni photo ni position si cela vous expose.",
       "en": "Your safety comes before the report. Do not take a photo or share your location if it puts you at risk."
     },
-    "organisation": { "fr": "Un outil AfricTivistes · Africa ElectionLab", "en": "An AfricTivistes tool · Africa ElectionLab" }
+    "organisation": {
+      "fr": "Initiative conçue et gérée par AfricTivistes, dans le cadre des projets AHEAD Africa et Digitalise Youth porté par la Digital Democracy Initiative.",
+      "en": "An initiative designed and managed by AfricTivistes, as part of the AHEAD Africa and Digitalise Youth projects led by the Digital Democracy Initiative."
+    }
   },
   "depot": "https://github.com/AfricTivistes/jokkoondiral"
 }
